@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hero">
+<section>
+<div class="eyebrow">{{ icon('spark') }} Resume analyzer</div>
+<h1>Analyze.<br>Improve.<br><em>Get Hired.</em></h1>
+<p class="lead">See what recruiters can read, where your resume loses points, and how to make each bullet stronger.</p>
+</section>
+<form class="card upload" action="/analyze" method="post" enctype="multipart/form-data">
+<h2>Upload your resume</h2>
+<p>Get a personalized review and a PDF report.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<div id="drop">
+<svg viewBox="0 0 108 92" width="108" aria-hidden="true">
+<rect x="25" y="13" width="58" height="72" rx="9" fill="#c6b6ff" transform="rotate(-13 54 49)"/>
+<rect x="29" y="6" width="58" height="74" rx="9" fill="white" stroke="#9976fa" stroke-width="2"/>
+<circle cx="46" cy="26" r="8" fill="#7046eb"/>
+<path d="M61 23h15M61 29h10M40 45h34M40 54h34M40 63h18" stroke="#b49afa" stroke-width="4" stroke-linecap="round"/>
+<circle cx="82" cy="66" r="18" fill="#7046eb"/>
+<path d="M82 74V58m-7 7 7-7 7 7" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<strong id="prompt">Drag and drop your resume</strong>
+<small>PDF or DOCX · Up to 10 MB</small>
+<label class="button outline">Browse files<input type="file" name="resume" id="resume" accept=".pdf,.docx" required></label>
+</div>
+<div class="row selection" hidden><span id="selected"></span><button type="button" aria-label="Remove file" id="remove">{{ icon('close') }}</button></div>
+<div id="notice" role="alert" class="error"></div>
+<input type="hidden" name="open_report" value="1">
+<progress hidden id="analyzing" aria-label="Analyzing resume"></progress>
+{% if user %}<label><input type="checkbox" name="save"> Save extracted text, scores and report to my account</label><br>{% endif %}
+<button class="button primary" id="submit">Analyze Resume {{ icon('arrow') }}</button>
+<small class="privacy">{{ icon('lock') }} Processed locally. Original file discarded.</small>
+</form>
+</div>
+<section id="guide">
+{% for symbol,title,desc in [('chart','Resume score','See how eight categories contribute to your score.'),('file','ATS compatibility','Check whether software can read your text and layout.'),('spark','Personalized feedback','Prioritize edits and download your review.')] %}
+<div>{{ icon(symbol) }}<h3>{{ title }}</h3><p>{{ desc }}</p></div>
+{% endfor %}
+</section>
+{% endblock %}

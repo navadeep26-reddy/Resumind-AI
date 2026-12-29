@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Resume analysis · Resumind AI{% endblock %}
+{% block nav %}<a href="/">Analyze another resume</a>{% endblock %}
+{% block content %}
+<div class="row heading"><div><div class="eyebrow">Resume analysis · {{ today }}</div><h1>{{ filename }}</h1></div>
+<a class="button primary" download="Resumind-review.pdf" href="data:application/pdf;base64,{{ pdf }}">{{ icon('download') }} Download PDF report</a></div>
+<div class="actions handoff"><a class="button outline" href="/tools/builder?import=1">Edit in Resume Builder</a><a class="button outline" href="/tools/matcher?source=current">Match a job</a></div>
+<div class="grid">
+{% for label,score,detail in [('Resume score',a.score,a.label),('Estimated ATS compatibility',ats.score,'Heuristic estimate only')] %}
+<section class="card score">
+<div class="ring" style="--score:{{ score }}%"><strong>{{ score }}<small>/100</small></strong></div>
+<div><h2>{{ label }}</h2><p>{{ detail }}</p></div></section>
+{% endfor %}
+<div class="card stats wide">
+{% for n,label in [(a.words,'Words'),(a.count,'Skills'),(rec.tips|length,'Recommendations')] %}<div><strong>{{ n }}</strong>{{ label }}</div>{% endfor %}
+</div>
+<section class="card"><h2>Score breakdown</h2><p>Expand a category to see deductions.</p>
+{% for c in a.categories %}
+<details class="category"><summary>{{ c.name }} <b>{{ c.score }}/{{ c.maximum }}</b></summary>
+{% for r in c.reasons %}<p>{{ r }}</p>{% else %}<p>All rubric checks met.</p>{% endfor %}</details>
+<div class="bar"><i style="width:{{ 100*c.score/c.maximum }}%"></i></div>
+{% endfor %}
+</section>
+<section class="card"><h2>Technical skills</h2>
+{% for category,items in a.groups.items() %}
+<h3>{{ category }}</h3>{% for skill in items %}<span class="chip">{{ skill }}</span>{% endfor %}
+{% else %}<p>No recognized technical keywords.</p>{% endfor %}
+</section>
+{% for title,items in [('Strengths',rec.strengths),('Weaknesses',rec.weaknesses)] %}
+<section class="card"><h2>{{ title }}</h2>{% for item in items %}<p>{{ item }}</p>{% else %}<p>None identified by these checks.</p>{% endfor %}</section>
+{% endfor %}
+<section class="card"><h2>Recommendations</h2>
+{% for priority,title,tip in rec.tips %}<article><span class="chip {{ priority }}">{{ priority }}</span><strong>{{ title }}</strong><p>{{ tip }}</p></article>{% else %}<p>No outstanding checks.</p>{% endfor %}
+{% if rec.examples %}<h3>Bullet examples from your resume</h3><ul>{% for example in rec.examples %}<li>{{ example }}</li>{% endfor %}</ul>{% endif %}
+</section>
+<section class="card"><h2>ATS checklist</h2><p>This estimate uses equally weighted checks. Warnings earn half credit. Unverified checks are excluded. Employers’ systems vary.</p>
+{% for check in ats.checks %}<article><span class="chip {{ check.status.split()[0] }}">{{ check.status }}</span><strong>{{ check.name }}</strong><p>{{ check.detail }}</p></article>{% endfor %}
+</section>
+<details class="card wide"><summary>Extracted resume text · {{ a.words }} words</summary>
+<p>OCR used on {{ meta.ocr }} page(s) or images. Check names and numbers for recognition errors.</p><pre>{{ text }}</pre></details>
+</div>
+<a class="button outline again" href="/">Analyze another resume {{ icon('arrow') }}</a>
+{% endblock %}

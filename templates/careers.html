@@ -1,0 +1,14 @@
+<form method="post" enctype="multipart/form-data" class="card" data-busy>
+{% include 'source.html' %}
+<button type="submit" class="button primary">Rank 20 roles</button></form>
+<p>Each role weights five listed skills equally. This measures keyword coverage, not proficiency.</p>
+{% for r in roles %}
+<details class="card" {% if loop.first %}open{% endif %}><summary>{{ loop.index }}. {{ r.title }} · {{ r.score }}%</summary>
+<div class="bar"><i style="width:{{ r.score }}%"></i></div>
+<p>{{ r.description }}</p>
+<h3>Matched</h3>{{ r.matched|join(', ') or 'None' }}
+<h3>Missing</h3>{{ r.missing|join(', ') or 'None' }}
+<h3>Preparation roadmap</h3>
+{% for step in ['Practice foundational topics in order: '+((r.missing or r.matched)|join(' → ')),'Build a portfolio project: '+r.project,'Document the result and rehearse a two-minute walkthrough.'] %}
+<label><input type="checkbox" data-step="{{ r.title }}:{{ step }}"> {{ step }}</label>{% endfor %}
+</details>{% endfor %}

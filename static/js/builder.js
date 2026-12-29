@@ -1,0 +1,101 @@
+const designs=JSON.parse($('#styles').textContent);
+const initial=JSON.parse($('#initial').textContent);
+const incoming=JSON.parse($('#incoming').textContent);
+const sections=$('#sections'), raw=$('#raw'), design=$('#design'),paper=$('#paper');
+const defaults=['Personal information','Profile links','Summary','Education','Technical skills','Projects','Experience','Internships','Certifications','Achievements','Leadership','Languages'];
+const aliases=['Skills','Contact','Contact information','Links','Professional summary','Work experience','Personal projects','Academic projects','Certifications and awards'];
+let free=false;
+function parse(text){
+  const result=[['Personal information','']];
+  const known=[...defaults,...aliases];
+  for(const line of text.split(/\r?\n/)){
+    const label=line.trim().replace(/:$/,'');
+    if(known.some(n=>n.toLowerCase()===label.toLowerCase()) || /^#{2} /.test(label)){
+      result.push([label.replace(/^## /,''),'']);
+    }else{
+      const tail=result.at(-1);
+      tail[1]+=(tail[1]?'\n':'')+line;
+    }
+  }
+  return result;
+}
+function row(name='',value=''){
+  const item=document.createElement('details');
+  item.className='section';
+  item.innerHTML='<summary></summary><label>Section name<input name="section" maxlength="80"></label><label>Entries · one per line<textarea name="content" maxlength="60000"></textarea></label><div class="inline"><button type="button">Move up</button><button type="button">Move down</button><button type="button">Remove</button></div>';
+  item.querySelector('input').value=name;
+  item.querySelector('textarea').value=value;
+  item.open=!name||!sections.children.length;
+  const [up,down,remove]=item.querySelectorAll('button');
+  up.onclick=()=>{if(item.previousElementSibling)sections.insertBefore(item,item.previousElementSibling);sync();};
+  down.onclick=()=>{if(item.nextElementSibling)sections.insertBefore(item.nextElementSibling,item);sync();};
+  remove.onclick=()=>{item.remove();sync();};
+  sections.append(item);
+}
+function draw(rows){
+  const [color,font,,center]=designs[design.value];
+  paper.style.fontFamily=font+',sans-serif';
+  paper.replaceChildren();
+  for(const [name,content] of rows){
+    if(!content.trim())continue;
+    const lines=content.trim().split('\n');
+    const personal=name==='Personal information';
+    const header=document.createElement('div');
+    header.textContent=personal?lines.shift():name;
+    header.style.cssText='color:#'+color+';font-size:'+(personal?'1.8em':'1.24em')+';margin:.7em 0 .3em;font-weight:bold;text-align:'+(personal&&center?'center':'left');
+    const body=document.createElement('div');
+    body.textContent=lines.join('\n');
+    paper.append(header,body);
+  }
+  if(!paper.childElementCount)paper.textContent='Your resume will appear here as you type.';
+}
+function sync(){
+  if(free){draw(parse(raw.value));return;}
+  const rows=[...sections.children].map(el=>{
+    const name=el.querySelector('input').value.trim();
+    el.querySelector('summary').textContent=name||'New section';
+    return [name,el.querySelector('textarea').value];
+  });
+  raw.value=rows.filter(([,s])=>s.trim()).map(([k,v])=>{
+    if(!k||k==='Personal information')return v;
+    const known=[...defaults,...aliases].some(n=>n.toLowerCase()===k.toLowerCase());
+    return (known?'':'## ')+k+'\n'+v;
+  }).join('\n');
+  draw(rows);
+}
+function populate(data={}){
+  $('#name').value=data.name||'My resume';
+  design.value=data.style||Object.keys(designs)[0];
+  const rows=data.rows||(data.text?parse(data.text):[]);
+  sections.replaceChildren();
+  rows.forEach(([name,value])=>row(name,value));
+  for(const name of defaults)if(!rows.some(r=>r[0].toLowerCase()===name.toLowerCase()))row(name);
+  sync();
+}
+function toggle(){
+  if(free){
+    const values=parse(raw.value);
+    sections.replaceChildren();
+    values.forEach(pair=>row(...pair));
+  }
+  free=!free;
+  $('#rawlabel').hidden=!free;
+  sections.hidden=free;
+  $('#add').hidden=free;
+  $('#toggle').textContent=free?'Edit sections':'Edit as text';
+  sync();
+}
+$('#toggle').onclick=toggle;
+$('#builder').oninput=sync;
+$('#builder').onsubmit=e=>{
+  if(free)toggle();
+  sync();
+  if(!raw.value.trim()||raw.value.length>60000){
+    e.preventDefault();toast('Enter resume content up to 60,000 characters.');
+  }
+};
+$('#add').onclick=()=>{row();sync();sections.lastChild.querySelector('input').focus();};
+$('#reset').onclick=()=>{if(confirm('Clear the current edits? Saved versions will remain.')){if(free)toggle();populate();}};
+if($('#import'))$('#import').onclick=()=>{if(free)toggle();populate(incoming);};
+if($('#versions'))$('#versions').onchange=e=>{if(e.target.value)location.href='/tools/builder?version='+encodeURIComponent(e.target.value);};
+populate(new URLSearchParams(location.search).has('import')?incoming:initial);

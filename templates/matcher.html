@@ -1,0 +1,26 @@
+<form class="card" method="post" id="matchform" enctype="multipart/form-data" data-busy>
+<label>Resume source<select name="source" id="source">
+{% if resume_text %}<option value="paste">Last comparison text</option>{% endif %}
+{% if review %}<option value="current">Current · {{ review.filename }}</option>{% endif %}
+{% if working %}<option value="working" {% if request.args.get('source')=='working' and not m %}selected{% endif %}>Latest builder edits · {{ working.name }}</option>{% endif %}
+<option value="upload">Upload PDF or DOCX</option>{% if not resume_text %}<option value="paste">Paste text</option>{% endif %}
+{% for v in versions %}<option value="draft:{{ v.id }}">Draft · {{ v.name }} · #{{ loop.revindex }}</option>{% endfor %}
+</select></label>
+<label id="match-file">Upload · up to 10 MB<input class="pick" type="file" name="resume" accept=".pdf,.docx"></label>
+<label id="match-text">Resume text<textarea name="text" maxlength="60000">{{ resume_text }}</textarea></label>
+<div class="fields"><label>Company<input name="company" maxlength="150" value="{{ company or request.form.get('company','') }}"></label>
+<label>Job title<input name="role" maxlength="150" value="{{ role or request.values.get('role','') }}"></label></div>
+<label>Job description<textarea required name="jd" maxlength="30000" placeholder="Use separate Required and Preferred headings where possible.">{{ jd or request.form.get('jd','') }}</textarea></label>
+{% if user %}<label><input type="checkbox" name="save"> Save comparison report to my account</label>{% endif %}
+<div class="actions"><button class="button primary" type="submit">Compare job {{ icon('arrow') }}</button><button class="button outline" type="reset">Clear</button></div>
+</form>
+{% if m %}<section id="match-output" class="card">
+<div class="score"><div class="ring" style="--score:{{ m.score }}%"><strong>{{ m.score }}<small>/100</small></strong></div>
+<div><h2>{{ role }} · {{ company }}</h2><p>Keyword alignment, not hiring probability.</p>
+<p>{{ m.matched|length }}/{{ m.total }} skill keywords matched{% if m.total %} · {{ m.coverage }}% coverage{% endif %}</p></div></div>
+{% for name,value,weight in m.rows %}<details class="category"><summary>{{ name }} · {{ value }}%</summary><p>Weight {{ weight }} of {{ m.rows|sum(attribute=2) }}. The score is the weighted average of available checks.</p></details><div class="bar"><i style="width:{{ value }}%"></i></div>{% endfor %}
+<p>Unlabeled skills count as required. Years and degrees use explicit mentions. Verify the evidence below.</p>
+<div class="fields">{% for key,label in [('matched_required','Matched required'),('missing','Missing required'),('matched_preferred','Matched preferred'),('optional','Missing preferred')] %}<div><h3>{{ label }}</h3>{% for s in m[key] %}<span class="chip">{{ s }}</span>{% else %}<p>None identified</p>{% endfor %}</div>{% endfor %}</div>
+<h3>Evidence</h3>{% for note in m.notes %}<p>{{ note }}</p>{% endfor %}
+<h3>Suggestions</h3>{% for tip in m.tips %}<p>{{ tip }}</p>{% endfor %}
+<a class="button outline" href="data:application/pdf;base64,{{ download }}" download="job-match.pdf">Download job match PDF</a></section>{% endif %}

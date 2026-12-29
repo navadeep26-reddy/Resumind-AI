@@ -1,0 +1,5 @@
+<div class="fields">
+<label>Upload resume<input class="pick" name="resume" type="file" accept=".pdf,.docx"></label>
+{% if saved %}<label>Or select a saved resume<select name="saved"><option value="">Choose resume</option>{% for r in saved %}<option value="{{ r.id }}">{{ r.name }} · {{ r.created }}</option>{% endfor %}</select></label>{% endif %}
+</div>
+<label>Or paste resume text<textarea name="text" maxlength="60000" placeholder="Paste experience, skills and projects here"></textarea></label>

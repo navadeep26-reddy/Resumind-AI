@@ -1,0 +1,8 @@
+<section class="card"><h2>Saved resumes and reports</h2><p>Only reviews you choose to save appear here. Original files are discarded.</p>
+{% for r in saved+matches+practice %}
+<article><strong>{{ r.name }}</strong> · {{ r.kind }} · {{ r.created }} UTC
+<p>Score {{ r.score }}/100 {% if r.ats!=none %}· ATS {{ r.ats }}/100 · {{ r.skills }} skills{% endif %}</p>
+<div class="actions">{% if r.downloadable %}<a class="link" href="/records/{{ r.id }}">Download report</a>{% endif %}
+<form method="post" action="/records/{{ r.id }}/delete"><button data-confirm="Delete this saved entry?">Delete</button></form></div></article>
+{% else %}<p>No saved entries yet.</p>{% endfor %}
+<a class="button outline" href="/">Analyze a resume</a></section>

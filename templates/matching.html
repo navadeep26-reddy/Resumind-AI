@@ -1,0 +1,34 @@
+<form class="card" method="post" enctype="multipart/form-data" data-busy>
+{% include 'source.html' %}
+{% if user and page=='matcher' %}<label><input type="checkbox" name="save"> Save match score and report to this account</label>{% endif %}
+<div class="fields"><label>Company<input name="company" required maxlength="150"></label><label>Job title<input name="role" required maxlength="150"></label></div>
+<label>Job description<textarea name="jd" maxlength="30000" required placeholder="Separate required and preferred skills into labeled sections."></textarea></label>
+{% if page=='letter' %}<label>Tone<select name="tone"><option>Professional</option><option>Warm</option><option>Concise</option></select></label>{% endif %}
+{% if page=='letter' %}<label>Your name<input name="sign" required maxlength="100"></label>{% endif %}
+<div class="actions"><button class="button primary" type="submit">{{ {'letter':'Draft cover letter','matcher':'Analyze match','gaps':'Build learning plan'}[page] }}</button></div>
+</form>
+{% if page=='letter' and draft %}<p>Rule-based draft from shared keywords and action lines. Verify all claims before using it.</p>{% include 'editable.html' %}{% endif %}
+{% if m and page=='matcher' %}
+<section class="card"><h2>{{ role }} · {{ company }}</h2>
+<div class="score"><div class="ring" style="--score:{{ m.score }}%"><strong>{{ m.score }}<small>/100</small></strong></div><div><h3>Keyword alignment</h3><p>This measures text overlap, not hiring probability. Available weights are normalized. Unlabeled skills count as required. Experience uses explicit year counts.</p></div></div>
+{% for name,value,weight in m.rows %}<details class="category"><summary>{{ name }} · {{ value }}%</summary><p>Weight {{ weight }} of {{ m.rows|sum(attribute=2) }} available points</p></details><div class="bar"><i style="width:{{ value }}%"></i></div>{% endfor %}
+{% for key,label in [('required','Required'),('preferred','Preferred'),('matched','Matched keywords'),('missing','Missing required'),('optional','Missing preferred')] %}<h3>{{ label }}</h3>{% for s in m[key] %}<span class="chip">{{ s }}</span>{% else %}<p>None detected</p>{% endfor %}{% endfor %}
+{% for note in m.notes+m.tips %}<p>{{ note }}</p>{% endfor %}
+<a class="button outline" href="data:application/pdf;base64,{{ download }}" download="job-match.pdf">Download job match PDF</a></section>{% endif %}
+
+{% if page=='gaps' and m %}
+<section class="card">
+<h2>{{ role }} · {{ company }}</h2>
+<p>Keywords indicate mentions only. Proficiency requires practical evidence.</p>
+{% for key,label in [('existing','Listed on your resume'),('missing','High priority · required'),('optional','Optional · preferred')] %}
+<h3>{{ label }}</h3>{% for skill in m[key] %}<span class="chip">{{ skill }}</span>{% else %}<p>None detected.</p>{% endfor %}
+{% endfor %}
+<h3>Weekly learning plan</h3>
+<p>Track completed steps in this browser. Practice with sample data and document your decisions.</p>
+{% for skill in m.missing+m.optional %}
+<article><strong>Week {{ loop.index }} · {{ skill }}</strong>
+{% for step in ['Beginner · Complete a guided exercise and explain the main concepts.','Intermediate · Build a small '+role+' demo using '+skill+' with one realistic input.','Advanced · Test failure cases, measure performance and document a trade-off.'] %}
+<label><input type="checkbox" data-step="{{ role }}:{{ skill }}:{{ loop.index }}"> {{ step }}</label>
+{% endfor %}</article>
+{% else %}<p>No missing skill keywords found. Review the role’s actual responsibilities and validate your expertise.</p>{% endfor %}
+</section>{% endif %}

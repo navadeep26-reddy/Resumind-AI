@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="csrf" content="{{ csrf }}">
+<link rel="icon" href="{{ url_for('static',filename='images/logo.svg') }}">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Resumind AI · Resume review{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/workspace.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/four.css') }}">
+<script defer src="{{ url_for('static',filename='js/workspace.js') }}"></script>
+<script defer src="{{ url_for('static',filename='js/script.js') }}"></script>
+</head>
+<body data-owner="{{ user.id if user else 'guest' }}" data-deleted="{{ session.pop('deleted_owner','') }}">
+{% macro icon(name) -%}
+<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ {
+'moon':'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z',
+'sun':'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+'lock':'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3',
+'check':'M4 12l5 5L20 6',
+'file':'M6 2h8l5 5v15H5V2h1m8 0v6h5M9 12h6m-6 4h6',
+'arrow':'M4 12h16m-6-6 6 6-6 6',
+'download':'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+'close':'M6 6l12 12M6 18 18 6',
+'chart':'M4 20v-6m8 6V4m8 16V9',
+'spark':'M10 4Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 4ZM19 2v6m-3-3h6'
+}[name] }}"/></svg>
+{%- endmacro %}
+{% set active = page|default('analyzer') %}
+<aside id="sidebar">
+<div class="brand"><span class="mark">{{ icon('spark') }}</span>Resumind <b>AI</b></div>
+<small>Workspace</small>
+{% for slug in ['dashboard','analyzer','builder','matcher'] %}
+{% set info = nav[slug] %}
+<a href="{{ '/' if slug=='analyzer' else '/tools/'+slug }}" {% if slug==active %}aria-current="page"{% endif %}><svg class="icon" viewBox="0 0 24 24"><path d="{{ info[1] }}"/></svg>{{ info[0] }}</a>
+{% endfor %}
+</aside>
+<button id="shade" aria-label="Close navigation"></button>
+<header><nav class="wrap">
+<button id="menu" aria-label="Toggle navigation" aria-controls="sidebar"><svg class="icon" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+<strong>{{ title|default("Resume Analyzer") }}</strong>
+{% block nav %}{% endblock %}
+<button class="theme" id="theme" aria-label="Toggle dark mode">{{ icon('moon') }}{{ icon('sun') }}</button>
+<details class="profile"><summary aria-label="Account menu">{{ user.name[0]|upper if user else 'G' }}</summary><div class="card">
+<strong>{{ user.name if user else 'Guest workspace' }}</strong>
+<button class="link" id="open-account">{{ 'Account' if user else 'Sign in or register' }}</button>
+{% if user %}<form action="/account/logout" method="post"><button>Sign out</button></form>{% endif %}
+</div></details></nav></header>
+{% if page!='settings' %}<dialog id="account"><button id="dismiss" aria-label="Close account">{{ icon('close') }}</button>{% include 'settings.html' %}</dialog>{% endif %}
+<main class="wrap">
+{% for msg in get_flashed_messages() %}<div class="toast" role="status">{{ msg }}</div>{% endfor %}
+{% block content %}{% endblock %}</main>
+<div id="toast" role="status" hidden></div>
+</body></html>

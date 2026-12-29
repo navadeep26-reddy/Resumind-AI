@@ -1,0 +1,35 @@
+{% macro plot(title,rows,prop,unit,slug) %}
+<section class="card plot">
+<h2>{{ title }}</h2>
+{% if rows %}
+<p>Oldest to newest · select a bar for details</p>
+{% set maxval=100 if unit=='%' else [1,rows|map(attribute=prop)|max]|max %}
+<div class="plotarea">
+{% for r in rows|reverse %}
+<button data-info="{{ r.created }} UTC · {{ r.name }} · {{ r[prop] }}{{ unit }}" aria-label="{{ r.name }} {{ r[prop] }}{{ unit }}" title="{{ r.name }} · {{ r[prop] }}{{ unit }}"><span>{{ r[prop] }}</span><i style="height:{{ 2+70*r[prop]/maxval }}%"></i></button>
+{% endfor %}
+</div><p class="readout" aria-live="polite">{{ rows[0].created }} UTC · {{ rows[0].name }} · {{ rows[0][prop] }}{{ unit }}</p>
+{% else %}
+<p>No saved results yet. Choose the save option when you use this tool.</p><a class="link" href="{{ '/' if slug=='analyzer' else '/tools/'+slug }}">Start {{ title|lower }} →</a>
+{% endif %}
+</section>
+{% endmacro %}
+<div class="grid">
+{{ plot('Resume scores', saved, 'score', '%','analyzer') }}
+{{ plot('ATS estimates', saved, 'ats', '%','analyzer') }}
+{{ plot('Detected skill count', saved, 'skills', ' skills','analyzer') }}
+{{ plot('Job matching', matches,'score','%','matcher') }}
+{{ plot('Interview practice', practice,'score','%','interview') }}
+<section class="card"><h2>Applications by status</h2>
+{% set total=counts|sum(attribute=1) %}
+{% if total %}{% for status,n in counts %}<details class="category"><summary>{{ status }} · {{ n }}</summary><p>{{ (n*100/total)|round(1) }}% of {{ total }} applications</p></details><div class="bar"><i style="width:{{ n*100/total }}%"></i></div>{% endfor %}
+{% else %}<p>No applications yet.</p><a class="link" href="/tools/tracker">Add an application →</a>{% endif %}
+</section>
+<section class="card wide"><h2>Compare resumes</h2>
+{% if saved|length>=2 %}<div class="fields">
+{% for side in ['Baseline','Comparison'] %}{% set idx=loop.index0 %}
+<label>{{ side }}<select class="compare">{% for r in saved %}<option value="{{ r.score }},{{ r.ats }},{{ r.skills }}" {% if (idx==0 and loop.index0==1) or (idx==1 and loop.first) %}selected{% endif %}>{{ r.name }} · {{ r.created }} UTC</option>{% endfor %}</select></label>
+{% endfor %}</div>
+<div id="comparison"></div>
+{% else %}<p>Save two analyses to compare scores, ATS estimates and skill counts.</p>{% endif %}
+</section></div>

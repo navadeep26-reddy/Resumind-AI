@@ -1,0 +1,28 @@
+{% macro fields(r={}) %}
+<div class="fields">
+{% for k,label,type in [('company','Company','text'),('job_title','Job title','text'),('applied','Application date','date'),('url','Job URL','url'),('interview','Interview date','date'),('followup','Follow-up date','date')] %}
+<label>{{ label }}<input type="{{ type }}" name="{{ k }}" value="{{ r[k]|default('') }}" {% if k in ['company','job_title'] %}required{% endif %}></label>
+{% endfor %}
+<label>Status<select name="status">{% for status in statuses %}<option {% if r.status==status %}selected{% endif %}>{{ status }}</option>{% endfor %}</select></label>
+</div><label>Notes<textarea name="notes" maxlength="5000">{{ r.notes|default('') }}</textarea></label>
+{% endmacro %}
+<div class="grid"><section class="card"><h2>{{ applications|length }} applications</h2>
+{% for status,n in counts %}{% if applications %}<button type="button" class="link filter" data-status="{{ status }}">{{ status }} · {{ n }}</button>{% else %}<p>{{ status }} · 0</p>{% endif %}<div class="bar"><i style="width:{{ n*100/(applications|length or 1) }}%"></i></div>{% endfor %}
+</section><section class="card"><h2>Upcoming reminders</h2>
+{% for d,company,kind,title in reminders %}<article>{{ d }} · {{ kind }}<h3>{{ company }}</h3>{{ title }}</article>{% else %}<p>Add interview or follow-up dates to see reminders here.</p>{% endfor %}</section></div>
+<details class="card" style="margin-top:20px"><summary>+ Add application</summary>
+<form method="post">{{ fields() }}<button class="button primary" name="action" value="add">Add application</button></form></details>
+{% if applications %}<section class="card">
+<div class="fields"><label>Search<input id="search" placeholder="Company, title or notes"></label>
+<label>Status<select id="filter"><option value="">All statuses</option>{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select></label></div>
+<form method="post"><button class="link" name="action" value="csv">Export all as CSV</button></form>
+<p id="empty" hidden>No matches. Try a different search.</p>
+{% for r in applications %}
+<details class="section entry" data-status="{{ r.status }}" data-query="{{ r.company }} {{ r.job_title }} {{ r.notes }}">
+<summary>{{ r.company }} · {{ r.job_title }} <span class="chip">{{ r.status }}</span></summary>
+{% if r.url %}<a class="link" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">Open posting ↗</a>{% endif %}
+<form method="post"><input type="hidden" name="id" value="{{ r.id }}">{{ fields(r) }}
+<div class="actions"><button class="button primary" name="action" value="edit">Save changes</button>
+<button class="button outline" name="action" value="delete" formnovalidate data-confirm="Delete application?">Delete</button></div></form>
+</details>{% endfor %}</section>
+{% else %}<p>No applications yet. Add a position to start tracking.</p>{% endif %}

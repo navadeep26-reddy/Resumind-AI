@@ -1,0 +1,15 @@
+{% if not edits %}
+<form method="post" enctype="multipart/form-data" class="card" data-busy>{% include 'source.html' %}<button type="submit" class="button primary">Review writing</button></form>
+{% else %}
+<section class="card"><h2>Rule-based suggestions</h2><p>Accept or reject each edit. Verify the meaning and add only supported details.</p>
+{% for e in edits %}{% set i=loop.index0 %}{% if e.notes %}
+<article data-line="{{ i }}"><strong>Before</strong><p>{{ e.before }}</p>
+{% for note in e.notes %}<label><input type="checkbox"> {{ note }}</label>{% endfor %}
+{% if e.before!=e.after %}<strong>After</strong><p>{{ e.after or 'Remove duplicate' }}</p>
+<div class="actions"><button class="button primary" data-choice="after">Accept</button><button class="button outline" data-choice="before">Reject</button></div>{% endif %}</article>
+{% endif %}{% endfor %}
+{% if not edits|selectattr('notes')|list %}<p>No issues found by the local rules.</p>{% endif %}
+<script type="application/json" id="edits">{{ edits|tojson }}</script>
+</section>
+{% include 'editable.html' %}
+{% endif %}

@@ -1,0 +1,25 @@
+{% if not user %}
+<div class="grid">
+{% for action,title in [('login','Sign in'),('register','Create local account')] %}
+<form class="card" method="post" action="/account/{{ action }}">
+<h2>{{ title }}</h2>
+{% if action=='register' %}<label>Display name<input name="name" required maxlength="100"></label>{% endif %}
+<label>Email<input name="email" type="email" autocomplete="email" required></label>
+<label>Password<input name="password" type="password" autocomplete="{{ 'new' if action=='register' else 'current' }}-password" required minlength="10" maxlength="256"></label>
+<p>Use at least 10 characters.</p><br>
+<button class="button primary">{{ title }}</button></form>{% endfor %}</div>
+<p>Accounts stay in this installation. Signing in starts a separate workspace.</p>
+{% else %}
+<div class="grid">
+<form class="card" method="post" action="/account/profile"><h2>{{ user.email }}</h2>
+<label>Display name<input name="name" maxlength="100" required value="{{ user.name }}"></label>
+<div class="actions"><button class="button primary">Save name</button><a class="link" href="/account/export">Export account JSON</a></div></form>
+<form class="card" method="post" action="/account/password"><h2>Change password</h2>
+<label>Current password<input type="password" name="password" required autocomplete="current-password"></label>
+<label>New password<input type="password" name="new" required minlength="10" maxlength="256" autocomplete="new-password"></label>
+<button class="button primary">Change password</button></form>
+<form class="card" method="post" action="/account/delete"><h2>Delete account</h2>
+<p>This deletes all saved records and applications. Clear local drafts on other browsers separately.</p>
+<label>Confirm password<input name="password" type="password" required autocomplete="current-password"></label>
+<button class="button outline" data-confirm="Permanently delete this account and all saved records?">Delete account</button></form>
+</div>{% endif %}

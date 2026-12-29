@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} · Resumind AI{% endblock %}
+{% block content %}
+{% if page!='dashboard' %}<div class="heading"><h1>{{ title }}</h1></div>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if page=='dashboard' %}
+{% include 'dashboard.html' %}
+{% endif %}
+{% if page=='matcher' %}{% include 'matcher.html' %}{% elif page in ['gaps','letter'] %}{% include 'matching.html' %}{% endif %}
+{% if page=='careers' %}{% include 'careers.html' %}{% endif %}
+{% if page=='builder' %}{% include 'builder.html' %}{% endif %}
+{% if page=='improve' %}{% include 'improve.html' %}{% endif %}
+{% if page=='interview' %}{% include 'interview.html' %}{% endif %}
+{% if page in ['settings','tracker','resumes'] %}{% include page+'.html' %}{% endif %}
+{% if page=='progress' %}{% include 'progress.html' %}{% endif %}
+{% endblock %}

@@ -1,0 +1,42 @@
+<div class="heading welcome">
+<h1>{{ 'Welcome back, '+user.name if user else 'Welcome to Resumind AI' }}</h1>
+<p>{{ 'Your latest review and what to work on next.' if review else 'Start with a resume to get a score and personalized next steps.' }}</p></div>
+<div class="overview">
+<section class="card spotlight">
+{% if review %}
+<div class="inline"><div class="ring" style="--score:{{ review.a.score }}%"><strong>{{ review.a.score }}<small>/100</small></strong></div>
+<div class="summary"><small>Latest resume</small><h2>{{ review.filename }}</h2><p>{{ review.a.label }} · {{ review.a.words }} words</p></div></div>
+<div class="metrics">{% for label,n in bars %}<div><div class="row">{{ label }} <strong>{{ n }}%</strong></div><div class="bar"><i style="width:{{ n }}%"></i></div></div>{% endfor %}</div>
+<div class="actions"><a class="button primary" href="/?report=1">View report {{ icon('arrow') }}</a>
+<a class="button outline" href="/tools/matcher?source=current">Match a job</a></div>
+{% else %}
+<div class="empty-hero">{{ icon('spark') }}<h2>Analyze. Improve.<br>Get Hired.</h2>
+<p>Check your resume against eight criteria and see what hiring software can read.</p>
+<div class="actions"><a class="button primary" href="/">Analyze Resume {{ icon('arrow') }}</a><a class="button outline" href="/tools/builder">Build a resume</a></div></div>
+{% endif %}
+</section>
+<section class="card"><h2>Suggested roles</h2>
+<p>Based on your listed skills</p>
+{% for r in roles %}
+<a class="role" href="/tools/matcher?role={{ r.title|urlencode }}&amp;source=current">
+<span><strong>{{ r.title }}</strong><small>{{ r.matched|length }}/5 skills · {{ r.matched|join(', ') }}</small></span><b>{{ r.score }}%</b>{{ icon('arrow') }}</a>
+{% else %}<div class="placeholder">{{ icon('file') }}<p>Role suggestions appear when we identify relevant skills.</p></div>{% endfor %}
+</section>
+<section class="card plot"><div class="row"><h2>Score history</h2>
+{% if series|length>1 %}{% set delta=series[-1].score-series[-2].score %}<span class="chip {{ 'Low' if delta>=0 else 'Medium' }}">{{ '%+d'|format(delta) }} pts</span>{% endif %}</div>
+<p>Last six reviews · oldest to newest</p>
+{% if series %}<div class="plotarea">{% for r in series %}<button data-info="{{ r.name }} · {{ r.score }}/100" title="{{ r.name }}"><span>{{ r.score }}</span><i style="height:{{ 3+r.score*0.7 }}%"></i></button>{% endfor %}</div>
+<p class="readout" aria-live="polite">{{ series[-1].name }} · {{ series[-1].score }}/100</p>
+{% else %}<div class="placeholder">{{ icon('chart') }}<p>Your first review will start the chart.</p></div>{% endif %}</section>
+<section class="card"><h2>Next steps</h2>
+{% if review %}<form id="steps" method="post" action="/workspace/checklist"><input type="hidden" name="key" value="{{ review.key }}">
+{% for priority,name,tip in review.rec.tips[:4] %}
+<label class="task"><input type="checkbox" name="done" value="{{ loop.index0 }}" {% if loop.index0 in done %}checked{% endif %}><span>{{ name }} <small>{{ priority }} priority · {{ tip }}</small></span></label>
+{% else %}<p>All current checks passed. Compare this resume with a job description.</p>{% endfor %}</form>
+{% else %}<div class="placeholder">{{ icon('check') }}<p>Analyze your resume to see your priorities.</p></div>{% endif %}</section>
+</div>
+{% if user and (saved or matches) %}<details class="card archive"><summary>Saved reviews and reports</summary>
+{% for r in saved+matches %}<article><strong>{{ r.name }}</strong> · {{ r.created }} UTC · {{ r.score }}/100
+<div class="actions">{% if r.kind=='resume' %}<form action="/workspace/select" method="post"><button class="link" name="id" value="{{ r.id }}">Open review</button></form>{% endif %}
+{% if r.downloadable %}<a download href="/records/{{ r.id }}">Download PDF</a>{% endif %}
+<form method="post" action="/records/{{ r.id }}/delete"><button data-confirm="Delete this saved entry?">Delete</button></form></div></article>{% endfor %}</details>{% endif %}

@@ -1,0 +1,5 @@
+<form class="card" action="/export" method="post">
+<input type="hidden" name="section" value="">
+<label>Editable preview<textarea id="copytext" name="content" required style="height:44vh">{{ draft }}</textarea></label>
+<div class="actions"><button type="button" class="link" id="copy">Copy text</button><button class="button primary" name="format" value="pdf">Download PDF</button><button class="button outline" name="format" value="docx">Download DOCX</button></div>
+</form>

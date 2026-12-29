@@ -1,0 +1,28 @@
+<div class="actions handoff">
+<button id="reset" class="button outline">Start from scratch</button>
+{% if review %}<button id="import" class="button outline">Import {{ review.filename }}</button>{% endif %}
+{% if versions %}<label>Saved versions<select id="versions"><option value="">Reopen a version</option>{% for d in versions %}<option value="{{ d.id }}">{{ d.name }} · {{ d.created }} · #{{ loop.revindex }}</option>{% endfor %}</select></label>{% endif %}
+</div>
+<div class="editor">
+<form class="card" id="builder" action="/export" method="post">
+<label>Resume name<input id="name" name="name" value="My resume" maxlength="100" required></label>
+<label>Template<select name="style" id="design">{% for name in styles %}<option>{{ name }}</option>{% endfor %}</select></label>
+<div class="actions"><button class="link" type="button" id="toggle">Edit as text</button><button class="link" type="button" id="add">+ Add section</button></div>
+<div id="sections"></div>
+<label hidden id="rawlabel">Resume text<textarea id="raw" name="text" maxlength="60000" rows="18"></textarea></label>
+<p>Use a separate line for each entry. Verify imported text, especially names and numbers.</p>
+<div class="actions">
+<button class="button primary" formaction="/workspace/draft" name="action" value="save">Save version</button>
+<button class="button outline" name="format" value="pdf">Export PDF</button>
+<button class="button outline" name="format" value="docx">Export DOCX</button>
+</div>
+<p>{{ 'Save version stores this draft in your account.' if user else 'Save version keeps up to 10 drafts in this temporary guest session.' }}</p>
+<input type="hidden" name="open_report" value="1">
+{% if user %}<label><input type="checkbox" name="save"> Save analysis and report when analyzing</label>{% endif %}
+<div class="actions"><button class="button primary" formaction="/workspace/analyze">Analyze</button><button class="button outline" formaction="/workspace/draft" name="action" value="compare">Compare a job</button></div>
+</form>
+<div class="preview"><div class="eyebrow">Live preview · A4</div><div class="paper" id="paper"></div></div></div>
+<script type="application/json" id="styles">{{ styles|tojson }}</script>
+<script type="application/json" id="initial">{{ (initial or {})|tojson }}</script>
+<script type="application/json" id="incoming">{{ ({'name':review.filename,'text':review.text} if review else {})|tojson }}</script>
+<script src="{{ url_for('static',filename='js/builder.js') }}" defer></script>

@@ -1,0 +1,22 @@
+{% if not bank %}
+{% if practice %}<details class="card"><summary>Saved practice · {{ practice|length }} answers</summary>{% for r in practice %}<p>{{ r.created }} · {{ r.name }} · {{ r.score }}/100</p>{% endfor %}</details>{% endif %}
+<form class="card" method="post" enctype="multipart/form-data" data-busy>
+{% include 'source.html' %}
+<label>Difficulty<select name="level"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
+<button type="submit" class="button primary">Start practice</button></form>
+{% else %}
+<form class="card" id="practice">
+<div class="row"><h2>{{ level }} practice</h2><strong id="timer">00:00</strong></div>
+<label>Question type<select id="question">{% for category in bank %}<option>{{ category }}</option>{% endfor %}</select></label>
+<h3 id="ask"></h3>
+<label>Your answer<textarea required maxlength="8000" id="answer"></textarea></label>
+{% if user %}<label><input id="keep" type="checkbox"> Save question category and score to practice history</label>{% endif %}
+<p>25 points each for length, context, personal action and outcome or rationale. This checks writing structure only.</p>
+<div class="actions"><button class="button primary">Submit answer</button><button type="button" class="link" id="voice" hidden>Dictate answer</button><a href="/tools/interview">New session</a></div>
+<div id="feedback" role="status"></div>
+</form>
+<section class="card"><h2>Practice history</h2><p id="average">Submit your first answer for a summary.</p><div id="history"></div></section>
+<script type="application/json" id="bank">{{ bank|tojson }}</script>
+<script type="application/json" id="level">{{ level|tojson }}</script>
+<script defer src="{{ url_for('static',filename='js/interview.js') }}"></script>
+{% endif %}
