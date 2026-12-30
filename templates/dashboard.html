@@ -8,11 +8,13 @@
 <div class="summary"><small>Latest resume</small><h2>{{ review.filename }}</h2><p>{{ review.a.label }} · {{ review.a.words }} words</p></div></div>
 <div class="metrics">{% for label,n in bars %}<div><div class="row">{{ label }} <strong>{{ n }}%</strong></div><div class="bar"><i style="width:{{ n }}%"></i></div></div>{% endfor %}</div>
 <div class="actions"><a class="button primary" href="/?report=1">View report {{ icon('arrow') }}</a>
-<a class="button outline" href="/tools/matcher?source=current">Match a job</a></div>
+<a class="button outline" href="/tools/matcher?source=current">Match a job</a>
+<a class="button outline" href="/tools/builder?tab=correction">Resume Correction</a></div>
 {% else %}
 <div class="empty-hero">{{ icon('spark') }}<h2>Analyze. Improve.<br>Get Hired.</h2>
 <p>Check your resume against eight criteria and see what hiring software can read.</p>
-<div class="actions"><a class="button primary" href="/">Analyze Resume {{ icon('arrow') }}</a><a class="button outline" href="/tools/builder">Build a resume</a></div></div>
+<div class="actions"><a class="button primary" href="/">Analyze Resume {{ icon('arrow') }}</a><a class="button outline" href="/tools/builder">Build a resume</a>
+<a class="button outline" href="/tools/builder?tab=correction">Resume Correction</a></div></div>
 {% endif %}
 </section>
 <section class="card"><h2>Suggested roles</h2>
