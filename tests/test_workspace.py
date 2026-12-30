@@ -188,6 +188,11 @@ class Workspace(unittest.TestCase):
             data = doc.tobytes()
         result = self.post(self.a,'/analyze',resume=(BytesIO(data),'resume.pdf'))
         self.assertIn(b'id="apply-all-pdf"',result.data)
+        self.assertIn(b'id="open-review"',result.data)
+        self.assertIn(b'id="review-apply"',result.data)
+        self.assertIn(b'data-target="edit-1"',result.data)
+        self.assertEqual(result.data.count(b'alt="Original PDF page '),2)
+        self.assertNotIn(b'id="pdf-review"',self.a.get('/?report=1').data)
         self.assertTrue(result.cache_control.no_store)
         blob = re.search(rb'id="corrected-pdf-data">([^<]+)',result.data)[1]
         with pymupdf.open(stream=base64.b64decode(blob),filetype='pdf') as corrected:
