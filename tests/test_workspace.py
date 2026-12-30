@@ -177,6 +177,29 @@ class Workspace(unittest.TestCase):
             self.assertEqual(page.get_text().strip(),"Python programming")
             self.assertIsNone(page.first_annot)
 
+    def test_analysis_corrected_download(self):
+        from analyzer.resume_parser import pymupdf
+        import base64, re
+        with pymupdf.open() as doc:
+            page = doc.new_page(width=560,height=750)
+            page.insert_text((42,65),"I has 3 year of experiance in Python programing.")
+            page.insert_text((42,96),"Worked on a Flask project")
+            doc.new_page().insert_text((45,75),"Unchanged content")
+            data = doc.tobytes()
+        result = self.post(self.a,'/analyze',resume=(BytesIO(data),'resume.pdf'))
+        self.assertIn(b'id="apply-all-pdf"',result.data)
+        self.assertTrue(result.cache_control.no_store)
+        blob = re.search(rb'id="corrected-pdf-data">([^<]+)',result.data)[1]
+        with pymupdf.open(stream=base64.b64decode(blob),filetype='pdf') as corrected:
+            self.assertEqual(len(corrected),2)
+            self.assertEqual(corrected[0].rect.width,560)
+            self.assertIn('I have 3 years of experience in Python programming.',corrected[0].get_text())
+            self.assertIn('Contributed to a Flask project',corrected[0].get_text())
+            self.assertIn('Unchanged content',corrected[1].get_text())
+            self.assertIsNone(corrected[0].first_annot)
+        self.assertNotIn(blob,self.b.get('/?report=1').data)
+        self.assertNotIn(blob,self.a.get('/?report=1').data)
+
     def test_recommended_edits(self):
         result = self.post(self.a,'/workspace/analyze',text="I has 3 year of experiance in Python programing.")
         self.assertIn(b"Recommended edits",result.data)
