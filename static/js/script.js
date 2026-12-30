@@ -59,7 +59,7 @@ if (input) {
 const applyAll = document.querySelector('#apply-all-pdf');
 if (applyAll) {
   applyAll.addEventListener('click', () => {
-    const message = document.querySelector('#pdf-download-status');
+    const message = document.querySelector('#pdf-review[open] #review-status') || document.querySelector('#pdf-download-status');
     try {
       const binary = atob(document.querySelector('#corrected-pdf-data').textContent.trim());
       const bytes = new Uint8Array(binary.length);
@@ -76,5 +76,44 @@ if (applyAll) {
     } catch {
       message.textContent = 'Download failed. Keep this page open and try again.';
     }
+  });
+}
+
+const pdfReview = document.querySelector('#pdf-review');
+if (pdfReview) {
+  const pages = pdfReview.querySelector('.rv-pages');
+  const toggle = pdfReview.querySelector('#toggle-marks');
+  const marks = new Map([...pages.querySelectorAll('[data-target]')].map(mark=>[mark.dataset.target,mark]));
+  document.querySelector('#open-review').onclick = () => pdfReview.showModal();
+  pdfReview.querySelector('#close-review').onclick = () => pdfReview.close();
+  const zoom = pdfReview.querySelector('#zoom-review');
+  zoom.onclick = () => {
+    const ratio = pages.scrollTop / pages.scrollHeight;
+    zoom.textContent = pages.classList.toggle('rv-zoom') ? 'Fit width' : 'Zoom in';
+    pages.scrollTop = ratio * pages.scrollHeight;
+  };
+  toggle.onclick = () => {
+    toggle.textContent = pages.classList.toggle('rv-clean') ? 'Show marks' : 'Hide marks';
+  };
+  const download = pdfReview.querySelector('#review-apply');
+  if (download) download.onclick = () => applyAll.click();
+  pdfReview.addEventListener('click', event => {
+    const button = event.target.closest('[data-target],[data-show]');
+    if (!button) return;
+    const key = button.dataset.target || button.dataset.show;
+    const mark = marks.get(key);
+    const card = button.dataset.show ? button.closest('article') : document.getElementById(key);
+    if (!mark || !card) return;
+    if (pages.classList.contains('rv-clean')) toggle.click();
+    pdfReview.querySelectorAll('.rv-active,.rv-selected').forEach(el=>el.classList.remove('rv-active','rv-selected'));
+    mark.classList.add('rv-selected');
+    card.classList.add('rv-active');
+    const target = button.dataset.target ? card : mark;
+    const pane = target.closest('.rv-pages,.rv-feedback');
+    if (target === mark) {
+      pane.scrollLeft += mark.getBoundingClientRect().left - pane.getBoundingClientRect().left - 18;
+    }
+    pane.scrollTop += target.getBoundingClientRect().top - pane.getBoundingClientRect().top -
+      Math.max(0,(pane.clientHeight-target.offsetHeight)/2);
   });
 }
