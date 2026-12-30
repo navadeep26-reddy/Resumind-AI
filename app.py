@@ -38,7 +38,11 @@ def render_review(item, *, new=False):
     pdf = report(item["filename"], item["today"], item["a"], item["ats"], item["rec"])
     if new:
         review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
-    return render_template("results.html", pdf=b64encode(pdf).decode("ascii"), **item)
+    from analyzer.editor import review
+    edits = [dict(change, line=n) for n,change in enumerate(review(item["text"]),1)
+             if change["before"] != change["after"] or change["notes"]]
+    edits.sort(key=lambda change: change["before"] == change["after"])
+    return render_template("results.html", pdf=b64encode(pdf).decode("ascii"), recommended_edits=edits, **item)
 
 
 @app.get("/")
@@ -121,7 +125,7 @@ def correction():
                     return {"error":"Invalid edits."},400
                 result = export_review(data,kind,edits,json.loads(request.form.get("resize","[]")))
                 response = send_file(BytesIO(result),as_attachment=True,
-                                     download_name="resume-reviewed."+kind)
+                                     download_name="resume-corrected."+kind)
                 response.cache_control.no_store = True
                 return response
             view = inspect(data,kind)
