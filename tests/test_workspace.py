@@ -172,10 +172,25 @@ class Workspace(unittest.TestCase):
             data = pdf.tobytes()
         response = self.post(self.a,endpoint,resume=(BytesIO(data),"cv.pdf"),
                              edits='{"0":"Python programming"}')
-        with pymupdf.open(stream=response.data,filetype="pdf") as annotated:
-            page = annotated[0]
-            self.assertEqual(page.get_text().strip(),"Python programing")
-            self.assertIn("Python programming",page.first_annot.info["content"])
+        with pymupdf.open(stream=response.data,filetype="pdf") as corrected:
+            page = corrected[0]
+            self.assertEqual(page.get_text().strip(),"Python programming")
+            self.assertIsNone(page.first_annot)
+
+    def test_recommended_edits(self):
+        result = self.post(self.a,'/workspace/analyze',text="I has 3 year of experiance in Python programing.")
+        self.assertIn(b"Recommended edits",result.data)
+        self.assertIn(b"I have 3 years of experience in Python programming.",result.data)
+
+    def test_resume_only_roles(self):
+        url = "/tools/matcher"
+        for key in ('jd','company','role'):
+            self.assertNotIn(f'name="{key}"'.encode(), self.a.get(url).data)
+        result = self.post(self.a,url,source="paste",text="Python Flask SQL Git Pytest")
+        self.assertIn(b"1. Python Developer", result.data)
+        self.assertIn(b"100%", result.data)
+        result = self.post(self.a,url,source="paste",text="XYZ")
+        self.assertIn(b"No matching skills",result.data)
 
     def test_workspace_links(self):
         import re
