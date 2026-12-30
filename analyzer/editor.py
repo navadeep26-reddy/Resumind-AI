@@ -29,6 +29,8 @@ def review(text):
                 notes.append("Repeated word.")
             after = re.sub(r"\bI has\b","I have",fixed,flags=re.I)
             after = re.sub(r"\ban (?=[bcdfgjklmnpqrstvwxz]\w{2,}\b)","a ",after,flags=re.I)
+            after = re.sub(r"\b([2-9]|\d{2,}) (year|month|week|project|client|user|team|report)\b",r"\1 \2s",after,flags=re.I)
+            after = re.sub(r"\b(a|A) (?=(?:API|engineer|intern|analyst|application|opportunity|organization|interface)\b)",r"\1n ",after)
             if after!=fixed:
                 notes.append("Check agreement or article.")
             prefix = re.match(r"^[\s•*-]*",after).group()
