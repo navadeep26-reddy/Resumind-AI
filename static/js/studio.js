@@ -26,7 +26,21 @@ const rules=[
 const input = g('studio-input');
 const layout = g('studio-layout');
 const upload = g('studio-upload');
+const check = g('studio-check');
+const apply = g('studio-apply');
+const out = g('studio-results');
+const status = document.createElement('div');
+status.setAttribute('role','status');
+status.style.cssText = 'padding:14px 16px;margin:12px 0;border-left:4px solid #8974ff;background:#8974ff1c;border-radius:8px;overflow-wrap:anywhere';
+check.parentElement.after(status);
+function announce(message) {
+  status.hidden = false;
+  status.textContent = message;
+  status.scrollIntoView({block:'center',behavior:'instant'});
+}
 function invalidate() {
+  status.hidden = true;
+  apply.disabled = true;
   checked = null;
   g('studio-results').replaceChildren();
 }
@@ -45,8 +59,10 @@ picker.onchange = async () => {
   if (input.value.trim() && !confirm('Replace the correction text with this file?')) return;
   const data = new FormData();
   data.append('resume', file);
-  upload.disabled = input.readOnly = g('studio-import').disabled = true;
-  layout.textContent = 'Reading your resume…';
+  check.disabled = upload.disabled = input.readOnly = g('studio-import').disabled = true;
+  invalidate();
+  announce('Reading your resume…');
+  layout.replaceChildren();
   try {
     const response = await fetch('/workspace/correction', {
       method:'POST', body:data, headers:{'X-CSRF-Token':csrfToken}
@@ -63,14 +79,80 @@ picker.onchange = async () => {
       line.textContent = note;
       layout.append(line);
     });
-    g('studio-check').click();
+    runCheck();
   } catch (error) {
-    layout.textContent = error.message;
+    announce(error.message);
   } finally {
-    upload.disabled = input.readOnly = g('studio-import').disabled = false;
+    check.disabled = upload.disabled = input.readOnly = g('studio-import').disabled = false;
   }
 };
-let checked=null,fixes=[];g('studio-import').onclick=()=>{layout.replaceChildren();sync();g('studio-input').value=raw.value;checked=null;g('studio-results').replaceChildren();};g('studio-check').onclick=()=>{checked=g('studio-input').value;fixes=[];const out=g('studio-results');out.replaceChildren();if(!checked.trim()){out.textContent='Enter resume text first.';return;}checked.split('\n').forEach((line,i)=>{let after=line;rules.forEach(([r,v])=>after=after.replace(r,v));if(after===line)return;const item={i,after,accept:false};fixes.push(item);const card=document.createElement('div');card.className='studio-fix';const before=document.createElement('p');before.className='studio-before';before.textContent=line;const next=document.createElement('p');next.className='studio-after';next.textContent=after;const label=document.createElement('label');const box=document.createElement('input');box.type='checkbox';box.onchange=()=>item.accept=box.checked;label.append(box,' Accept correction');card.append(before,next,label);out.append(card);});const heading=document.createElement('h3');heading.textContent=checked.trim().split(/\s+/).length+' words · '+fixes.length+' suggested edits';out.prepend(heading);};g('studio-apply').onclick=()=>{if(checked===null||checked!==g('studio-input').value||!checked.trim()){alert('Check the current text first.');return;}if(!confirm('Replace builder text with reviewed resume?'))return;const lines=checked.split('\n');fixes.forEach(f=>{if(f.accept)lines[f.i]=f.after;});if(free)toggle();populate({name:g('name').value,style:design.value,text:lines.join('\n')});show('editor');};
+let checked = null, fixes = [], runs = 0;
+invalidate();
+g('studio-import').onclick = () => {
+  sync();
+  const text = raw.value || incoming.text;
+  if (!text) return announce('No current resume to import. Upload a PDF or DOCX, or paste your text.');
+  if (input.value.trim() && input.value !== text && !confirm('Replace the correction text with your current resume?')) return;
+  layout.replaceChildren();
+  input.value = text;
+  invalidate();
+  announce('Resume imported. Select Check resume to review it.');
+};
+function runCheck() {
+  invalidate();
+  fixes = [];
+  if (!input.value.trim()) {
+    announce('Paste your resume above or select Upload resume to choose a PDF or DOCX.');
+    return;
+  }
+  try {
+    checked = input.value;
+    const words = checked.trim().split(/\s+/).length;
+    checked.split('\n').forEach((line,i) => {
+      let after = line;
+      rules.forEach(([pattern,replacement]) => after = after.replace(pattern,replacement));
+      if (after === line) return;
+      const item = {i,after,accept:false};
+      fixes.push(item);
+      const card = document.createElement('div');
+      card.className = 'studio-fix';
+      for (const [name,text] of [['before',line],['after',after]]) {
+        const p = document.createElement('p');
+        p.className = 'studio-' + name;
+        p.textContent = text;
+        card.append(p);
+      }
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.onchange = () => item.accept = box.checked;
+      label.append(box,' Accept correction');
+      card.append(label);
+      out.append(card);
+    });
+    const count = fixes.length;
+    announce('Check ' + (++runs) + ' complete · ' + words + (words === 1 ? ' word' : ' words') +
+      (count ? ' · ' + count + (count === 1 ? ' suggested edit' : ' suggested edits') :
+      ' · No issues found by the current spelling and grammar rules.'));
+    if (count) {
+      const review = document.createElement('button');
+      review.type = 'button';
+      review.className = 'button outline';
+      review.textContent = 'Review suggestions';
+      review.style.margin = '6px 10px';
+      review.onclick = () => out.firstElementChild.scrollIntoView({block:'center'});
+      status.append(' ',review);
+    }
+    apply.disabled = false;
+    apply.textContent = count ? 'Apply accepted corrections' : 'Open in resume editor';
+  } catch (error) {
+    invalidate();
+    announce('Check failed. Refresh the page and try again.');
+    console.error(error);
+  }
+}
+check.onclick = runCheck;
+g('studio-apply').onclick=()=>{if(checked===null||checked!==g('studio-input').value||!checked.trim()){alert('Check the current text first.');return;}if(!confirm('Replace builder text with reviewed resume?'))return;const lines=checked.split('\n');fixes.forEach(f=>{if(f.accept)lines[f.i]=f.after;});if(free)toggle();populate({name:g('name').value,style:design.value,text:lines.join('\n')});show('editor');};
 if (correctionLink && builderLink) {
   for (const link of [correctionLink, builderLink]) {
     link.addEventListener('click', event => {
