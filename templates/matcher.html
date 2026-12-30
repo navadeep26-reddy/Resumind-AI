@@ -1,19 +1,32 @@
+{% set selected = request.form.get('source') or request.args.get('source') %}
 <form class="card" method="post" id="matchform" enctype="multipart/form-data" data-busy>
 <label>Resume source<select name="source" id="source">
-{% if resume_text %}<option value="paste">Last comparison text</option>{% endif %}
-{% if review %}<option value="current">Current · {{ review.filename }}</option>{% endif %}
-{% if working %}<option value="working" {% if request.args.get('source')=='working' and not m %}selected{% endif %}>Latest builder edits · {{ working.name }}</option>{% endif %}
-<option value="upload">Upload PDF or DOCX</option>{% if not resume_text %}<option value="paste">Paste text</option>{% endif %}
-{% for v in versions %}<option value="draft:{{ v.id }}">Draft · {{ v.name }} · #{{ loop.revindex }}</option>{% endfor %}
+{% if review %}<option value="current" {% if selected=='current' %}selected{% endif %}>Current · {{ review.filename }}</option>{% endif %}
+{% if working %}<option value="working" {% if selected=='working' %}selected{% endif %}>Latest builder edits · {{ working.name }}</option>{% endif %}
+<option value="upload" {% if selected=='upload' %}selected{% endif %}>Upload PDF or DOCX</option>
+<option value="paste" {% if selected=='paste' %}selected{% endif %}>Paste text</option>
+{% for v in versions %}<option value="draft:{{ v.id }}" {% if selected=='draft:' ~ v.id %}selected{% endif %}>Draft · {{ v.name }} · #{{ loop.revindex }}</option>{% endfor %}
 </select></label>
 <label id="match-file">Upload · up to 10 MB<input class="pick" type="file" name="resume" accept=".pdf,.docx"></label>
 <label id="match-text">Resume text<textarea name="text" maxlength="60000">{{ resume_text }}</textarea></label>
-<div class="fields"><label>Company<input name="company" maxlength="150" value="{{ company or request.form.get('company','') }}"></label>
-<label>Job title<input name="role" maxlength="150" value="{{ role or request.values.get('role','') }}"></label></div>
-<label>Job description<textarea required name="jd" maxlength="30000" placeholder="Use separate Required and Preferred headings where possible.">{{ jd or request.form.get('jd','') }}</textarea></label>
-{% if user %}<label><input type="checkbox" name="save"> Save comparison report to my account</label>{% endif %}
-<div class="actions"><button class="button primary" type="submit">Compare job {{ icon('arrow') }}</button><button class="button outline" type="reset">Clear</button></div>
+<div class="actions"><button class="button primary" type="submit">Find roles {{ icon('arrow') }}</button><button class="button outline" type="reset">Clear</button></div>
 </form>
+{% if role_matches is defined %}
+<section id="match-output" tabindex="-1" style="scroll-margin-top:6rem">
+<h2>Suggested roles{% if source_name %} · {{ source_name }}{% endif %}</h2>
+{% if role_matches %}
+<p>Ranked by the share of each role’s five core skills found in your resume.</p>
+{% for r in role_matches %}
+<article class="card">
+<div class="row"><h3>{{ loop.index }}. {{ r.title }}</h3><strong>{{ r.score }}%</strong></div>
+<div class="bar"><i style="width:{{ r.score }}%"></i></div>
+<p>Matched skills · {{ r.matched|join(', ') }}</p>
+{% if r.missing %}<p>Skills to explore · {{ r.missing|join(', ') }}</p>{% endif %}
+</article>
+{% endfor %}
+{% else %}<div class="card">No matching skills found. Check that the resume lists specific tools or skills and that its text is readable.</div>{% endif %}
+</section>
+{% endif %}
 {% if m %}<section id="match-output" class="card">
 <div class="score"><div class="ring" style="--score:{{ m.score }}%"><strong>{{ m.score }}<small>/100</small></strong></div>
 <div><h2>{{ role }} · {{ company }}</h2><p>Keyword alignment, not hiring probability.</p>
