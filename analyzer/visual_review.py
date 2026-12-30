@@ -1,0 +1,194 @@
+"""Visual review of original documents. Never reconstruct an upload from plain text."""
+from base64 import b64encode
+from collections import Counter
+from io import BytesIO
+from zipfile import ZipFile
+from difflib import SequenceMatcher
+
+from docx import Document
+from docx.text.run import Run
+from docx.shared import Pt
+from docx.text.paragraph import Paragraph
+from docx.table import Table
+from .resume_parser import pymupdf as pdf, ResumeError
+
+
+def pdf_view(data):
+    pages, lines = [], []
+    with pdf.open(stream=data, filetype='pdf') as doc:
+        for page in doc:
+            w, h = page.rect.width, page.rect.height
+            scale = min(1350, 5600 / len(doc) ** .5) / max(w, h)
+            pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), alpha=False)
+            pages.append(b64encode(pix.tobytes("png")).decode())
+            group = []
+            for block in page.get_text("dict", flags=0)["blocks"]:
+                for line in block.get("lines", []):
+                    spans = [s for s in line["spans"] if s["text"].strip()]
+                    if not spans:
+                        continue
+                    rect = pdf.Rect(line["bbox"]) * page.rotation_matrix
+                    sizes = sorted({round(s["size"], 1) for s in spans})
+                    group.append(dict(text="".join(s["text"] for s in line["spans"]),
+                        page=page.number, sizes=sizes, left=round(rect.x0),
+                        box=[rect.x0/w,rect.y0/h,rect.width/w,rect.height/h],
+                        source=line["bbox"], tips=[]))
+            common = Counter(round(r["left"]/3)*3 for r in group)
+            if common:
+                edge, count = common.most_common(1)[0]
+                for row in group:
+                    delta = row["left"] - edge
+                    if count >= 3 and 4 <= abs(delta) <= 14 and common[round(row["left"]/3)*3] == 1:
+                        row["tips"].append(f"Alignment · starts {abs(delta)} pt {'right' if delta>0 else 'left'} of the common left edge. Check the indent.")
+                    x,y,rw,rh = row["box"]
+                    if min(x*w, (1-x-rw)*w, y*h, (1-y-rh)*h) < 36:
+                        row["tips"].append("Margin · text is within 0.5 in of the page edge.")
+            lines.extend(group)
+    return dict(kind="pdf", pages=pages, rows=lines)
+
+
+def inherited(style, attr, prop):
+    for _ in range(12):
+        if style is None:
+            break
+        value = getattr(getattr(style, attr), prop)
+        if value is not None:
+            return value
+        style = style.base_style
+
+
+def word_view(data):
+    doc = Document(BytesIO(data))
+    section = doc.sections[0]
+    def pts(value, default):
+        return round(value.pt,1) if value is not None else default
+    rows = []
+    def paragraph(p):
+        if len(rows) >= 3000:
+            raise ResumeError("Too many paragraphs for visual review.")
+        fmt = p.paragraph_format
+        align = fmt.alignment
+        if align is None:
+            align = inherited(p.style,"paragraph_format","alignment")
+        align = {1:"center",2:"right",3:"justify"}.get(align,"left")
+        runs = []
+        for node in p._p.xpath(".//w:r"):
+            run = Run(node,p)
+            if not run.text:
+                continue
+            def font(prop):
+                value = getattr(run.font,prop)
+                if value is None:
+                    value = inherited(run.style,"font",prop)
+                if value is None:
+                    value = inherited(p.style,"font",prop)
+                return value
+            color = run.font.color.rgb
+            runs.append(dict(text=run.text,size=pts(font("size"),None),
+                bold=bool(font("bold")),italic=bool(font("italic")),name=font("name"),
+                color=str(color) if color else None))
+        indent = fmt.left_indent
+        if indent is None:
+            indent = inherited(p.style,"paragraph_format","left_indent")
+        row = dict(text="".join(s["text"] for s in runs),runs=runs,align=align,
+            sizes=sorted({s["size"] for s in runs if s["size"]}),left=pts(indent,0),
+            after=pts(fmt.space_after,5),tips=[],style=p.style.name)
+        rows.append(row)
+        return len(rows)-1
+
+    blocks = []
+    for item in doc.iter_inner_content():
+        if isinstance(item,Paragraph):
+            blocks.append(paragraph(item))
+        elif isinstance(item,Table):
+            blocks.append([[[paragraph(p) for p in cell.paragraphs] for cell in row.cells]
+                           for row in item.rows])
+    positions = Counter((r["style"],r["align"],r["left"]) for r in rows if r["text"].strip())
+    for row in rows:
+        key = (row["style"],row["align"],row["left"])
+        if row["text"].strip() and positions[key] == 1:
+            for (style,align,left),count in positions.most_common(8):
+                if style == row["style"] and count >= 3:
+                    row["tips"].append(f"Alignment · {row['align']}, {row['left']} pt indent. Other {style} paragraphs use {align}, {left} pt. Check consistency.")
+                    break
+    return dict(kind="docx",rows=rows,blocks=blocks,width=pts(section.page_width,612),height=pts(section.page_height,792),
+        padding=[pts(getattr(section,k+"_margin"),54) for k in ("top","right","bottom","left")])
+
+
+def inspect(data,kind):
+    view = pdf_view(data) if kind=="pdf" else word_view(data)
+    for row in view["rows"]:
+        sizes = row["sizes"]
+        if sizes and sizes[0] < 10:
+            row["tips"].append(f"Font size · {sizes[0]:g} pt. Consider 10–12 pt for body text.")
+        if len(sizes)>1 and sizes[-1]-sizes[0] >= 2:
+            row["tips"].append("Typography · mixed sizes on this line. Check the emphasis.")
+    return view
+
+
+def export_review(data,kind,edits,resize):
+    if not isinstance(edits,dict) or len(edits)>1000:
+        raise ResumeError("Invalid selection.")
+    if kind=="pdf":
+        rows = inspect(data,kind)["rows"]
+        with pdf.open(stream=data,filetype="pdf") as doc:
+            for i,row in enumerate(rows):
+                notes = list(row["tips"])
+                if str(i) in edits:
+                    notes.insert(0,"Suggested wording: "+edits[str(i)])
+                if notes:
+                    page = doc[row["page"]]
+                    mark = page.add_highlight_annot(pdf.Rect(row["source"]))
+                    mark.set_info(content="\n".join(notes), title="Resumind AI")
+                    mark.update()
+            return doc.tobytes()
+    doc = Document(BytesIO(data))
+    paragraphs = []
+    for item in doc.iter_inner_content():
+        if isinstance(item,Paragraph):
+            paragraphs.append(item)
+        elif isinstance(item,Table):
+            paragraphs.extend(p for row in item.rows for cell in row.cells for p in cell.paragraphs)
+    if not isinstance(resize,list) or len(resize)>1000:
+        raise ResumeError("Invalid font selection.")
+    for index in resize:
+        if type(index) is not int or not 0 <= index < len(paragraphs):
+            raise ResumeError("Unknown paragraph.")
+        p = paragraphs[index]
+        for node in p._p.xpath(".//w:r"):
+            run = Run(node,p)
+            size = run.font.size or inherited(run.style,"font","size") or inherited(p.style,"font","size")
+            if size and size.pt < 10 and run.text:
+                run.font.size = Pt(10)
+    for key,value in edits.items():
+        if not key.isdigit() or int(key)>=len(paragraphs):
+            raise ResumeError("Unknown paragraph.")
+        p = paragraphs[int(key)]
+        nodes = p._p.xpath(".//w:t")
+        original = "".join(n.text or "" for n in nodes)
+        if original == value:
+            continue
+        if not original or len(original)>5000 or len(value)>5000 or p._p.xpath(".//w:tab | .//w:br | .//w:fldChar | .//w:drawing"):
+            raise ResumeError("This selection contains complex Word fields. Deselect it and edit it in Word.")
+        spans = []
+        start = 0
+        for node in nodes:
+            end = start+len(node.text or "")
+            spans.append((start,end,node))
+            start = end
+        for op,a,b,c,d in reversed(SequenceMatcher(None,original,value).get_opcodes()):
+            if op=="equal":
+                continue
+            for lo,hi,node in spans:
+                insert_here = lo <= a < hi or (a == len(original) and node is nodes[-1])
+                if not insert_here and (hi <= a or lo >= b):
+                    continue
+                text = node.text or ""
+                replacement = value[c:d] if insert_here else ""
+                node.text = text[:max(0,a-lo)]+replacement+text[max(0,b-lo):]
+                node.set("{http://www.w3.org/XML/1998/namespace}space","preserve")
+    result = BytesIO()
+    with ZipFile(BytesIO(data)) as src, ZipFile(result,"w") as dst:
+        for item in src.infolist():
+            dst.writestr(item,doc.part.blob if item.filename=="word/document.xml" else src.read(item))
+    return result.getvalue()
