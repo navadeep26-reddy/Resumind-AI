@@ -1,242 +1,103 @@
-﻿& {
-$ErrorActionPreference = "Stop"
-
-Set-Location "C:\Users\navad\Resumind-AI"
-
-$python = ".\.venv\Scripts\python.exe"
-
-if (!(Test-Path $python)) {
-    throw "Virtual environment not found."
-}
-
-Write-Host "Backing up existing files..." -ForegroundColor Cyan
-
-$backup = "backup_$(Get-Date -Format yyyyMMdd_HHmmss)"
-
-New-Item -ItemType Directory -Path $backup | Out-Null
-
-Copy-Item app.py "$backup\app.py"
-
-New-Item -ItemType Directory -Force analyzer,tessdata | Out-Null
-
-if (Test-Path "analyzer\resume_parser.py") {
-    Copy-Item "analyzer\resume_parser.py" "$backup\resume_parser.py"
-}
-
-Write-Host "Installing libraries..." -ForegroundColor Cyan
-
-& $python -m pip install --upgrade flask pymupdf python-docx
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Library installation failed."
-}
-
-Write-Host "Downloading OCR language data..." -ForegroundColor Cyan
-
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata" -OutFile ".\tessdata\eng.traineddata.new"
-
-if ((Get-Item ".\tessdata\eng.traineddata.new").Length -lt 1000000) {
-    throw "OCR download failed."
-}
-
-Move-Item ".\tessdata\eng.traineddata.new" ".\tessdata\eng.traineddata" -Force
-
-Write-Host "Updating resume parser..." -ForegroundColor Cyan
-
-@'
-import pymupdf
+"""Resumind AI local Flask application."""
+import logging
+from base64 import b64encode
 from pathlib import Path
-from io import BytesIO
-from docx import Document
+from threading import Lock
 
-OCR_PATH = str(
-    Path(__file__).resolve().parent.parent / "tessdata"
-)
+from flask import Flask, abort, redirect, render_template, request, url_for
 
-def extract_resume_text(filename, data):
-    filename = filename.lower()
-    content = []
+from analyzer.ocr import OcrUnavailable
+from analyzer.resume_parser import ResumeError, extract
+from analyzer.report_generator import report
+import review_state
+import workspace
 
-    if filename.endswith(".pdf"):
-        with pymupdf.open(stream=data, filetype="pdf") as pdf:
-
-            if pdf.needs_pass:
-                raise ValueError("Password-protected PDF.")
-
-            if len(pdf) > 10:
-                raise ValueError("Maximum 10 pages allowed.")
-
-            for page in pdf:
-                text = page.get_text("text", sort=True)
-
-                if not text.strip():
-                    print("OCR activated...", flush=True)
-
-                    if page.rect.get_area() > 1000000:
-                        raise ValueError("Page dimensions too large.")
-
-                    tp = page.get_textpage_ocr(
-                        language="eng",
-                        dpi=300,
-                        full=True,
-                        tessdata=OCR_PATH
-                    )
-
-                    text = page.get_text(
-                        "text",
-                        textpage=tp
-                    )
-
-                content.append(text)
-
-    elif filename.endswith(".docx"):
-        doc = Document(BytesIO(data))
-
-        for paragraph in doc.paragraphs:
-            content.append(paragraph.text)
-
-        for table in doc.tables:
-            for row in table.rows:
-                for cell in row.cells:
-                    content.append(cell.text)
-
-    else:
-        raise ValueError("Upload a PDF or DOCX file.")
-
-    result = "\n".join(content).strip()
-    print("Words extracted:", len(result.split()))
-    return result
-'@ | Set-Content "analyzer\resume_parser.py" -Encoding UTF8
-
-Write-Host "Updating Flask backend..." -ForegroundColor Cyan
-
-@'
-from flask import Flask, render_template, request
-from analyzer.resume_parser import extract_resume_text
-from werkzeug.serving import make_server
-import webbrowser
-
+LIMIT = 10 * 1024 * 1024
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+# Allow multipart headers in addition to the exact file limit enforced below.
+app.config.update(MAX_CONTENT_LENGTH=LIMIT + 256 * 1024, SEND_FILE_MAX_AGE_DEFAULT=86400)
+parse_lock = Lock()
+workspace.install(app, parse_lock)
+review_state.install_reviews(app)
 
-@app.route("/")
+
+@app.url_defaults
+def asset_version(endpoint, values):
+    if endpoint == "static" and "filename" in values and "v" not in values:
+        asset = Path(app.static_folder) / values["filename"]
+        if asset.is_file():
+            values["v"] = asset.stat().st_mtime_ns
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return app.send_static_file("images/logo.svg")
+
+
+def render_review(item, *, new=False):
+    pdf = report(item["filename"], item["today"], item["a"], item["ats"], item["rec"])
+    if new:
+        review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
+    return render_template("results.html", pdf=b64encode(pdf).decode("ascii"), **item)
+
+
+@app.get("/")
 def home():
-    return render_template("index.html")
-
-@app.route("/analyze", methods=["POST"])
-def analyze():
-    file = request.files.get("resume")
-
-    if not file or not file.filename:
-        return "Please upload a resume.", 400
-
-    try:
-        text = extract_resume_text(
-            file.filename,
-            file.read()
-        )
-
-        if not text.strip():
-            return "OCR could not detect readable text.", 422
-
-        return render_template(
-            "results.html",
-            filename=file.filename,
-            text=text,
-            word_count=len(text.split()),
-            character_count=len(text)
-        )
-
-    except ValueError as error:
-        return str(error), 400
-
-    except Exception:
-        app.logger.exception("Extraction failed")
-        return "Extraction failed. Check the terminal.", 500
-
-if __name__ == "__main__":
-    for port in (5000, 5001, 0):
-        try:
-            server = make_server("127.0.0.1", port, app)
-            break
-        except (SystemExit, OSError):
-            if port == 0:
-                raise
-
-    url = f"http://127.0.0.1:{server.server_port}/"
-    print("RESUMIND AI 2.0 - OCR ENABLED")
-    print(url)
-    webbrowser.open(url)
-    server.serve_forever()
-'@ | Set-Content "app.py" -Encoding UTF8
-
-Write-Host "Checking Python files..." -ForegroundColor Yellow
-
-& $python -m py_compile app.py analyzer\resume_parser.py
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Code verification failed. Original files are in $backup"
-}
-
-Write-Host "RESUMIND AI UPDATED SUCCESSFULLY" -ForegroundColor Green
-Write-Host "Backup saved in $backup" -ForegroundColor Green
-Write-Host "Launching website..." -ForegroundColor Cyan
-
-& $python app.py
-}from io import BytesIO
-
-import os
-import sysconfig
-from pathlib import Path
-
-try:
-    import pymupdf
-except ImportError:
-    # Some Windows installations only have the C++ runtime bundled with sklearn.
-    runtime = Path(sysconfig.get_path("platlib")) / "sklearn" / ".libs"
-    if os.name != "nt" or not (runtime / "msvcp140.dll").is_file():
-        raise
-    with os.add_dll_directory(str(runtime)):
-        import pymupdf
-
-from docx import Document
-from flask import Flask, render_template, request
-
-app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
-
-
-@app.route("/")
-def home():
+    if request.args.get("report") == "1":
+        item = review_state.current()
+        if item:
+            return render_review(item)
     return render_template("index.html")
 
 
-@app.route("/analyze", methods=["POST"])
+@app.errorhandler(413)
+def too_large(error):
+    return render_template("index.html", error="Choose a file of 10 MiB or less."), 413
+
+
+@app.post("/analyze")
 def analyze():
-    file = request.files.get("resume")
-    if not file or not file.filename:
-        return "Please upload a resume.", 400
-
-    filename = file.filename.lower()
+    upload = request.files.get("resume")
+    if not upload or not upload.filename:
+        return render_template("index.html", error="Choose a PDF or DOCX resume."), 400
+    name = upload.filename.replace("\\", "/").rsplit("/", 1)[-1]
+    kind = name.rpartition(".")[2].lower()
+    if "." not in name or kind not in {"pdf", "docx"}:
+        return render_template("index.html", error="Use a PDF or DOCX file."), 400
+    data = upload.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        abort(413)
     try:
-        if filename.endswith(".pdf"):
-            with pymupdf.open(stream=file.read(), filetype="pdf") as pdf:
-                text = "\n".join(page.get_text() for page in pdf)
-        elif filename.endswith(".docx"):
-            document = Document(BytesIO(file.read()))
-            text = "\n".join(paragraph.text for paragraph in document.paragraphs)
-        else:
-            return "Please upload a PDF or DOCX file.", 400
-    except Exception:
-        return "Unable to read the resume.", 400
+        with parse_lock:
+            text, meta = extract(data, kind)
+    except ResumeError as exc:
+        return render_template("index.html", error=str(exc)), 400
+    except OcrUnavailable:
+        return render_template("index.html", error=(
+            "OCR could not read this document. Check tessdata/eng.traineddata "
+            "or export a searchable PDF."
+        )), 503
+    return render_review(review_state.make_review(text, name, meta), new=True)
 
-    if not text.strip():
-        return "No readable text found in the resume.", 400
 
-    return render_template(
-        "results.html", filename=file.filename, word_count=len(text.split()), text=text
-    )
+@app.post("/workspace/analyze")
+def analyze_edits():
+    text = request.form.get("text", "").strip()
+    if not text or len(text) > 60000:
+        return "Provide resume text up to 60,000 characters.", 400
+    name = request.form.get("name", "").strip()[:100] or "Resume draft"
+    return render_review(review_state.make_review(text, name), new=True)
+
+
+@app.post("/workspace/select")
+def select_review():
+    key = request.form.get("id", type=int)
+    if key is None:
+        abort(400)
+    review_state.state()["current"] = review_state.load_saved(key)
+    return redirect(url_for("home", report=1))
 
 
 if __name__ == "__main__":
-    app.run()
+    logging.basicConfig(level=logging.INFO)
+    app.run(host="127.0.0.1", port=5000)
