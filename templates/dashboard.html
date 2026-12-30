@@ -8,7 +8,7 @@
 <div class="summary"><small>Latest resume</small><h2>{{ review.filename }}</h2><p>{{ review.a.label }} · {{ review.a.words }} words</p></div></div>
 <div class="metrics">{% for label,n in bars %}<div><div class="row">{{ label }} <strong>{{ n }}%</strong></div><div class="bar"><i style="width:{{ n }}%"></i></div></div>{% endfor %}</div>
 <div class="actions"><a class="button primary" href="/?report=1">View report {{ icon('arrow') }}</a>
-<a class="button outline" href="/tools/matcher?source=current">Match a job</a>
+<a class="button outline" href="/tools/matcher?source=current">Find roles</a>
 <a class="button outline" href="/tools/builder?tab=correction">Resume Correction</a></div>
 {% else %}
 <div class="empty-hero">{{ icon('spark') }}<h2>Analyze. Improve.<br>Get Hired.</h2>
@@ -34,7 +34,7 @@
 {% if review %}<form id="steps" method="post" action="/workspace/checklist"><input type="hidden" name="key" value="{{ review.key }}">
 {% for priority,name,tip in review.rec.tips[:4] %}
 <label class="task"><input type="checkbox" name="done" value="{{ loop.index0 }}" {% if loop.index0 in done %}checked{% endif %}><span>{{ name }} <small>{{ priority }} priority · {{ tip }}</small></span></label>
-{% else %}<p>All current checks passed. Compare this resume with a job description.</p>{% endfor %}</form>
+{% else %}<p>All current checks passed. Find roles that match your resume.</p>{% endfor %}</form>
 {% else %}<div class="placeholder">{{ icon('check') }}<p>Analyze your resume to see your priorities.</p></div>{% endif %}</section>
 </div>
 {% if user and (saved or matches) %}<details class="card archive"><summary>Saved reviews and reports</summary>
