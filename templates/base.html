@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{{ url_for('static',filename='css/four.css') }}">
 <script defer src="{{ url_for('static',filename='js/workspace.js') }}"></script>
 <script defer src="{{ url_for('static',filename='js/script.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static',filename='css/premium.css') }}">
 </head>
 <body data-owner="{{ user.id if user else 'guest' }}" data-deleted="{{ session.pop('deleted_owner','') }}">
 {% macro icon(name) -%}
