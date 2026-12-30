@@ -55,6 +55,80 @@ def too_large(error):
     return render_template("index.html", error="Choose a file of 10 MiB or less."), 413
 
 
+def margin_report(data, kind, meta):
+    from io import BytesIO
+    from docx import Document
+    from analyzer.resume_parser import pymupdf
+
+    notes = []
+    def describe(label, values):
+        sides = ("left", "right", "top", "bottom")
+        sizes = [side + (f" {v:.2f} in" if v is not None else " unknown")
+                 for side, v in zip(sides, values)]
+        narrow = [side for side, v in zip(sides, values) if v is not None and v < .5]
+        notes.append(label + " · " + ", ".join(sizes))
+        if narrow:
+            notes.append("Consider at least 0.5 in of space on the " + ", ".join(narrow) + ".")
+
+    if kind == "docx":
+        for i, section in enumerate(Document(BytesIO(data)).sections, 1):
+            if i > 30:
+                notes.append("Only the first 30 sections were checked.")
+                break
+            margins = (section.left_margin, section.right_margin, section.top_margin, section.bottom_margin)
+            describe(f"Section {i} margins", [m.inches if m is not None else None for m in margins])
+    elif meta["ocr"]:
+        notes.append("OCR was needed. Check margins visually in the original scan.")
+    else:
+        with pymupdf.open(stream=data, filetype="pdf") as pdf:
+            for page in pdf:
+                words = page.get_text("words")
+                if not words:
+                    notes.append(f"Page {page.number + 1} has no measurable text.")
+                    continue
+                box = pymupdf.Rect(words[0][:4])
+                for word in words[1:]:
+                    box |= pymupdf.Rect(word[:4])
+                box = box * page.rotation_matrix
+                describe(f"Page {page.number + 1} estimated text gaps",
+                         [v / 72 for v in (box.x0, page.rect.width - box.x1,
+                                          box.y0, page.rect.height - box.y1)])
+    return notes or ["No margin settings found. Check the original document."]
+
+
+@app.post("/workspace/correction")
+def correction():
+    from flask import jsonify
+
+    upload = request.files.get("resume")
+    kind = Path(upload.filename or "").suffix.lower().lstrip(".") if upload else ""
+    if kind not in {"pdf", "docx"}:
+        return {"error": "Choose a PDF or DOCX resume."}, 400
+    data = upload.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        return {"error": "Choose a resume up to 10 MiB."}, 413
+    try:
+        with parse_lock:
+            text, meta = extract(data, kind)
+            if len(text) > 60000:
+                return {"error": "Choose a shorter resume (60,000 characters maximum)."}, 400
+            try:
+                notes = margin_report(data, kind, meta)
+            except Exception:
+                notes = ["Margins unavailable. Check the original document."]
+    except ResumeError as exc:
+        return {"error": str(exc)}, 400
+    except OcrUnavailable:
+        return {"error": "OCR unavailable. Try a searchable PDF or DOCX."}, 503
+    if meta["columns"] or meta["tables"]:
+        notes.append("Possible columns or tables. Verify the reading order in the extracted text.")
+    if meta["ocr"]:
+        notes.append("Check names, numbers and spelling after OCR.")
+    response = jsonify(text=text, notes=notes)
+    response.cache_control.no_store = True
+    return response
+
+
 @app.post("/analyze")
 def analyze():
     upload = request.files.get("resume")
