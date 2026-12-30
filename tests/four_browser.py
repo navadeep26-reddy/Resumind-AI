@@ -79,7 +79,7 @@ class Browser:
                 self.go(path)
                 self.js("document.querySelectorAll('main details').forEach(d=>d.open=true)")
                 assert self.js("document.documentElement.scrollWidth<=innerWidth"),(path,w,self.js("document.documentElement.scrollWidth"))
-                assert self.js("[...document.querySelectorAll('aside a')].map(n=>n.textContent.trim())")==['Dashboard','Resume Analyzer','Resume Builder','Job Matcher']
+                assert self.js("[...document.querySelectorAll('aside a')].map(n=>n.textContent.trim())")==['Dashboard','Resume Analyzer','Resume Correction','Resume Builder','Job Matcher']
                 assert self.js("[...document.querySelectorAll('main a:not([download])')].every(a=>['/','/tools/dashboard','/tools/builder','/tools/matcher'].includes(a.pathname))")
                 if w<900:
                     self.js("document.querySelector('#menu').click()")
@@ -106,11 +106,9 @@ class Browser:
         self.wait("location.search.includes('version=') && document.querySelector('#paper')?.textContent.includes('SQL')")
         self.js("document.querySelector('[value=compare]').click()")
         self.wait("document.querySelector('#source')?.value==='working'")
-        self.js("document.querySelector('[name=jd]').value='Required Python SQL';document.querySelector('#matchform [type=submit]').click()")
-        self.wait("document.querySelector('#match-output')?.innerText.includes('2/2')")
-        self.js("document.querySelector('[name=jd]').value='Required Java';document.querySelector('[name=jd]').dispatchEvent(new Event('input',{bubbles:true}))")
-        assert self.js("document.querySelector('#match-output').hidden")
-        self.wait("document.querySelector('#match-output')?.innerText.includes('0/1')")
+        assert self.js("!document.querySelector('[name=jd]')")
+        self.js("document.querySelector('#matchform [type=submit]').click()")
+        self.wait("document.querySelector('#match-output')?.innerText.includes('Python Developer')")
         self.go('/tools/dashboard')
         self.js("document.querySelector('#steps input[type=checkbox]').click()")
         self.wait("!document.querySelector('#toast').hidden")
