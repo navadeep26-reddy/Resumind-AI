@@ -47,6 +47,16 @@ def source(lock):
 
 
 def process(page,ctx,lock):
+    if page == 'matcher' and not field('jd'):
+        from analyzer.careers import rank
+        if field('source') == 'upload' and not request.files.get('resume'):
+            raise ResumeError("Choose a PDF or DOCX first.")
+        text = source(lock)
+        roles = [r for r in rank(text) if r['matched']][:5]
+        upload = request.files.get('resume')
+        ctx.update(role_matches=roles, source_name=upload.filename if upload else '',
+                   resume_text=text if field('source') == 'paste' else '')
+        return
     text = source(lock)
     if page=='interview':
         from analyzer.interview import questions
@@ -62,8 +72,6 @@ def process(page,ctx,lock):
         ctx.update(roles=rank(text))
     if page in ('matcher','gaps','letter'):
         company,role,jd = field("company",150),field("role",150),field("jd")
-        if page=="matcher" and not jd:
-            raise ResumeError("Paste a job description with specific requirements.")
         if page=="matcher":
             company, role = company or "Company unspecified",role or "Job match"
             ctx.update(resume_text=text,jd=jd)
