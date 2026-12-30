@@ -200,6 +200,22 @@ class Workspace(unittest.TestCase):
         self.assertNotIn(blob,self.b.get('/?report=1').data)
         self.assertNotIn(blob,self.a.get('/?report=1').data)
 
+    def test_check_matches_report(self):
+        text = "Helped with testing Python applications\n\nBuilt a web application\nBuilt a web application"
+        report = self.post(self.a,'/workspace/analyze',text=text)
+        response = self.post(self.a,'/workspace/check-text',text=text)
+        self.assertTrue(response.cache_control.no_store)
+        edits = {x["line"]:x for x in response.json["edits"]}
+        self.assertEqual(edits[1]["after"],"Contributed to testing Python applications")
+        self.assertIn("outcome",edits[3]["notes"][0])
+        self.assertEqual(edits[4]["after"],"")
+        for edit in edits.values():
+            self.assertIn(edit["notes"][0].encode(),report.data)
+        self.assertTrue(response.json["priorities"])
+        self.assertEqual(self.post(self.a,'/workspace/check-text',text='  ').status_code,400)
+        changed = self.post(self.a,'/workspace/check-text',text='We has knowlege')
+        self.assertEqual(changed.json["edits"][0]["after"],"We have knowledge")
+
     def test_recommended_edits(self):
         result = self.post(self.a,'/workspace/analyze',text="I has 3 year of experiance in Python programing.")
         self.assertIn(b"Recommended edits",result.data)
