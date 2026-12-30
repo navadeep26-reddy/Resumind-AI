@@ -35,7 +35,7 @@
 <p>{{ 'Save version stores this draft in your account.' if user else 'Save version keeps up to 10 drafts in this temporary guest session.' }}</p>
 <input type="hidden" name="open_report" value="1">
 {% if user %}<label><input type="checkbox" name="save"> Save analysis and report when analyzing</label>{% endif %}
-<div class="actions"><button class="button primary" formaction="/workspace/analyze">Analyze</button><button class="button outline" formaction="/workspace/draft" name="action" value="compare">Compare a job</button></div>
+<div class="actions"><button class="button primary" formaction="/workspace/analyze">Analyze</button><button class="button outline" formaction="/workspace/draft" name="action" value="compare">Find roles</button></div>
 </form>
 <div class="preview"><div class="eyebrow">Live preview · A4</div><div class="paper" id="paper"></div></div></div>
 <script type="application/json" id="styles">{{ styles|tojson }}</script>
