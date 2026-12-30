@@ -35,6 +35,9 @@
 {% for slug in ['dashboard','analyzer','builder','matcher'] %}
 {% set info = nav[slug] %}
 <a href="{{ '/' if slug=='analyzer' else '/tools/'+slug }}" {% if slug==active %}aria-current="page"{% endif %}><svg class="icon" viewBox="0 0 24 24"><path d="{{ info[1] }}"/></svg>{{ info[0] }}</a>
+{% if slug=='analyzer' %}
+<a href="/tools/builder?tab=correction" id="correction-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H5v20h14V7l-5-5v5h5M8 14l3 3 5-6"/></svg>Resume Correction</a>
+{% endif %}
 {% endfor %}
 </aside>
 <button id="shade" aria-label="Close navigation"></button>
