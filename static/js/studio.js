@@ -14,15 +14,6 @@ function show(n){
   document.querySelectorAll('.studio-panel').forEach(p=>p.hidden=p.id!=='studio-'+n);document.querySelectorAll('[data-studio]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.studio===n)));}document.querySelectorAll('[data-studio]').forEach(b=>b.onclick=()=>show(b.dataset.studio));
 const samples=[['Modern professional','Software Developer','Python, JavaScript, SQL','Web application','#4f46e5'],['ATS friendly','Software Engineer','Java, REST APIs, Git','Task manager','#111827'],['AI & ML','ML Engineer','Python, OpenCV, TensorFlow','Image classifier','#7c3aed'],['Student & fresher','Computer Science Student','Python, C++, HTML','Student portal','#059669'],['Management','Project Coordinator','Planning, Agile, Reporting','Process improvement','#1e3a8a'],['Creative portfolio','UI Designer','Figma, Prototyping, CSS','Mobile prototype','#be185d']];
 samples.forEach(([name,role,skills,project,color],i)=>{const card=document.createElement('article');card.className='studio-sample';card.innerHTML='<div class="studio-sheet" style="--ink:'+color+'"><h3>Alex Morgan</h3><p>'+role+'</p><p>alex@example.com</p><h4>Summary</h4><p>Focused on practical solutions and continuous learning.</p><h4>Skills</h4><p>'+skills+'</p><h4>Projects</h4><p>'+project+'</p></div><h3>'+name+'</h3><button type="button" class="button primary">Use sample</button>';card.querySelector('button').onclick=()=>{if(!confirm('Replace current edits with fictional sample content?'))return;if(free)toggle();const styles=Object.keys(designs);populate({name,style:styles[i%styles.length],text:['Alex Morgan','alex@example.com',role,'Summary','Focused on practical solutions and continuous learning.','Technical skills',skills,'Projects',project].join('\n')});show('editor');};g('studio-grid').append(card);});
-const rules=[
-  [/\bI is\b/gi,'I am'], [/\bI has\b/gi,'I have'],
-  [/\b(we|they|you) has\b/gi,'$1 have'], [/\b(we|they|you) is\b/gi,'$1 are'],
-  [/\b(he|she|it) have\b/gi,'$1 has'], [/\b(he|she|it) are\b/gi,'$1 is'],
-  [/\b([2-9]|\d{2,}) (year|month|week|project|client|user|team|report)\b/gi,'$1 $2s'],
-  [/\b(a|A) (?=(?:API|engineer|intern|analyst|application|opportunity|organization|interface)\b)/g,'$1n '],
-  [/\bteh\b/gi,'the'], [/\bresponsibile\b/gi,'responsible'], [/\benviroment\b/gi,'environment'],
-  [/\boccured\b/gi,'occurred'], [/\bseperate\b/gi,'separate'], [/\bknowlege\b/gi,'knowledge'],
-  [/\s+([,;])/g,'$1'],[/\bexperiance\b/gi,'experience'],[/\bmanagment\b/gi,'management'],[/\bdevelopement\b/gi,'development'],[/\brecieved\b/gi,'received'],[/\bsucessfully\b/gi,'successfully'],[/\bacheived\b/gi,'achieved'],[/\bprograming\b/gi,'programming'],[/\bimplimented\b/gi,'implemented'],[/\bproffesional\b/gi,'professional'],[/\ba application\b/gi,'an application'],[/\bI has\b/gi,'I have'],[/\bin order to\b/gi,'to'],[/^(\s*[-•*]?\s*)worked on /i,'$1Contributed to '],[/\b(\w+)\s+\1\b/gi,'$1']];
 const input = g('studio-input');
 const layout = g('studio-layout');
 const upload = g('studio-upload');
@@ -58,6 +49,15 @@ function control(parent,text,fn) {
   button.type = 'button';
   button.onclick = fn;
   return button;
+}
+function showPriorities(parent, priorities) {
+  if (!priorities?.length) return;
+  element(parent,'h3','Top priorities');
+  for (const [,title,tip] of priorities) {
+    const card = element(parent,'article',null,'studio-fix');
+    element(card,'strong',title);
+    element(card,'p',tip);
+  }
 }
 function documentMode(active) {
   input.closest('label').hidden = apply.hidden = g('studio-import').hidden = active;
@@ -151,7 +151,7 @@ function renderReview() {
   const sizes = [...new Set(view.rows.flatMap(r=>r.sizes))].sort((a,b)=>a-b);
   element(feedback,'p',sizes.length ? 'Detected sizes · '+sizes.slice(0,16).join(', ')+' pt' : 'Font sizes unavailable for this file.');
   const cards = element(feedback,'div');
-  let wording = 0, formatting = 0;
+  let wording = 0, formatting = 0, manual = 0;
   const marks = {};
   if (isPDF) {
     view.pages.forEach((img,i)=>{
@@ -188,10 +188,10 @@ function renderReview() {
     }
   }
   view.rows.forEach((row,i)=>{
-    let after = row.text;
-    rules.forEach(([re,value])=>after=after.replace(re,value));
+    const after = row.suggested;
     const change = after !== row.text;
-    if (!change && !row.tips.length) return;
+    if (!change && !row.tips.length && !row.advice.length) return;
+    if (!change && row.advice.length) manual++;
     if (change) wording++;
     formatting += row.tips.length;
     const label = (isPDF?'Page '+(row.page+1):'Paragraph '+(i+1))+
@@ -258,6 +258,7 @@ function renderReview() {
       box.onchange = ()=>{if(box.checked) edits[i]=after; else delete edits[i]; refreshWord();};
       accept.append('Apply wording in copy');
     }
+    row.advice.forEach(note=>element(card,'p',note));
     row.tips.forEach(tip=>element(card,'p',tip));
     if (!isPDF && row.sizes.some(size=>size<10)) {
       const label = element(card,'label');
@@ -271,19 +272,20 @@ function renderReview() {
   });
   if (!view.rows.some(r=>r.text.trim())) {
     element(feedback,'p','No selectable text. Layout checks are limited. Review the OCR suggestions below against the original scan.');
-    for (const line of result.text.split('\n')) {
-      let after=line;
-      rules.forEach(([re,value])=>after=after.replace(re,value));
-      if(after!==line) {
-        wording++;
-        element(feedback,'p',line,'studio-before');
-        element(feedback,'p',after,'studio-after');
-      }
+    for (const edit of result.scan_edits) {
+      manual++;
+      element(feedback,'p',edit.before,'studio-before');
+      if (edit.after && edit.after!==edit.before) element(feedback,'p',edit.after,'studio-after');
+      element(feedback,'p',edit.notes.join(' '));
     }
     save.disabled = true;
     element(feedback,'p','Scanned image only. Direct PDF editing needs a PDF with selectable text.');
   }
-  announce('Check '+(++runs)+' complete · Wording suggestions: '+wording+' · Formatting flags: '+formatting+' · See margin details below.');
+  showPriorities(feedback,result.priorities);
+  announce('Check '+(++runs)+' complete · Wording edits: '+wording+' · Manual review: '+manual+' · Formatting flags: '+formatting);
+  if (cards.firstElementChild || result.priorities.length) {
+    control(status,'Review suggestions',()=> (cards.firstElementChild || feedback.lastElementChild).scrollIntoView({block:'center'}));
+  }
 }
 
 const picker = g('studio-file');
@@ -293,6 +295,7 @@ upload.onclick = () => {
 };
 picker.onchange = async () => {
   const file = g('studio-file').files[0];
+  if(check.disabled) return;
   if (!file || file.size > 10*1024*1024) {
     alert('Choose a PDF or DOCX up to 10 MiB.');
     return;
@@ -330,57 +333,60 @@ g('studio-import').onclick = () => {
   invalidate();
   announce('Resume imported. Select Check resume to review it.');
 };
-function runCheck() {
+async function runCheck() {
   invalidate();
   fixes = [];
-  if (!input.value.trim()) {
+  const text = input.value;
+  if (!text.trim()) {
     announce('Paste your resume above or select Upload resume to choose a PDF or DOCX.');
     return;
   }
+  check.disabled = upload.disabled = g('studio-import').disabled = true;
+  announce('Checking your resume…');
   try {
-    checked = input.value;
-    const words = checked.trim().split(/\s+/).length;
-    checked.split('\n').forEach((line,i) => {
-      let after = line;
-      rules.forEach(([pattern,replacement]) => after = after.replace(pattern,replacement));
-      if (after === line) return;
-      const item = {i,after,accept:false};
+    const response = await fetch('/workspace/check-text',{
+      method:'POST',headers:{'X-CSRF-Token':csrfToken},body:new URLSearchParams({text})
+    });
+    if (input.value !== text) return;
+    if (response.status === 403) throw Error('Session expired. Refresh and check again.');
+    const data = await response.json().catch(()=>({}));
+    if (!response.ok || !data.edits) throw Error(data.error || 'Unable to check the resume. Restart the updated app and refresh.');
+    checked = text;
+    const words = text.trim().split(/\s+/).length;
+    for (const edit of data.edits) {
+      const card = element(out,'article',null,'studio-fix');
+      const changed = edit.before !== edit.after;
+      element(card,'strong','Line '+edit.line+' · '+(changed?'Suggested edit':'Manual review'));
+      element(card,'p',edit.notes.join(' '));
+      element(card,'p',edit.before,changed?'studio-before':'');
+      if (!changed) continue;
+      element(card,'p',edit.after || 'Remove this repeated line if it is redundant.','studio-after');
+      const item = {i:edit.line-1,after:edit.after,accept:false};
       fixes.push(item);
-      const card = document.createElement('div');
-      card.className = 'studio-fix';
-      for (const [name,text] of [['before',line],['after',after]]) {
-        const p = document.createElement('p');
-        p.className = 'studio-' + name;
-        p.textContent = text;
-        card.append(p);
-      }
-      const label = document.createElement('label');
-      const box = document.createElement('input');
+      const label = element(card,'label');
+      const box = element(label,'input');
       box.type = 'checkbox';
       box.onchange = () => item.accept = box.checked;
-      label.append(box,' Accept correction');
-      card.append(label);
-      out.append(card);
-    });
+      label.append(' Accept correction');
+    }
+    showPriorities(out,data.priorities);
     const count = fixes.length;
-    announce('Check ' + (++runs) + ' complete · ' + words + (words === 1 ? ' word' : ' words') +
-      (count ? ' · ' + count + (count === 1 ? ' suggested edit' : ' suggested edits') :
-      ' · No issues found by the current spelling and grammar rules.'));
-    if (count) {
-      const review = document.createElement('button');
-      review.type = 'button';
-      review.className = 'button outline';
-      review.textContent = 'Review suggestions';
-      review.style.margin = '6px 10px';
-      review.onclick = () => out.firstElementChild.scrollIntoView({block:'center'});
-      status.append(' ',review);
+    const manual = data.edits.length-count;
+    announce('Check '+(++runs)+' complete · '+words+' words · '+count+' suggested '+(count===1?'edit':'edits')+
+      ' · '+manual+' for manual review · '+data.priorities.length+' priorities');
+    if (out.firstElementChild) {
+      control(status,'Review suggestions',()=>out.firstElementChild.scrollIntoView({block:'center'}));
+      out.firstElementChild.scrollIntoView({block:'nearest'});
+    } else {
+      status.append(' · No issues found by the current checks.');
     }
     apply.disabled = false;
     apply.textContent = count ? 'Apply accepted corrections' : 'Open in resume editor';
   } catch (error) {
     invalidate();
-    announce('Check failed. Refresh the page and try again.');
-    console.error(error);
+    announce(error.message || 'Check failed. Refresh and try again.');
+  } finally {
+    check.disabled = upload.disabled = g('studio-import').disabled = false;
   }
 }
 check.onclick = () => documentReview ? renderReview() : runCheck();
