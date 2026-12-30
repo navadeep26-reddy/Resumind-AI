@@ -21,3 +21,25 @@
 .rv-feedback label{display:flex;align-items:center;gap:6px}
 .rv-feedback input[type=checkbox]{width:auto}
 @media(max-width:900px){.rv-grid{grid-template-columns:1fr}.rv-pages{max-height:54vh}.rv-feedback{max-height:52vh}}
+
+#pdf-review{width:min(96vw,1500px);height:94dvh;max-height:96dvh;max-width:98vw;padding:18px;overflow:auto}
+#pdf-review[open]{display:flex;flex-direction:column;gap:10px}
+#pdf-review .pdf-toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#pdf-review h2{font-size:18px;overflow-wrap:anywhere;margin:0}
+#pdf-review .actions,#pdf-review p[role=status]{margin:0}
+#pdf-review .rv-grid{flex:1;min-height:0;margin:0;grid-template-rows:minmax(0,1fr)}
+#pdf-review .rv-pages,#pdf-review .rv-feedback{max-height:none;min-height:0}
+#pdf-review .rv-mark{cursor:pointer;min-height:0;padding:0;transition:none}
+#pdf-review .rv-page{line-height:0}
+#pdf-review .rv-feedback h3{margin-top:8px}
+#pdf-review .rv-feedback button{padding:6px 9px;min-height:0}
+@media(max-width:900px){
+  #pdf-review{padding:10px;gap:6px}
+  #pdf-review .rv-grid{grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:6px;min-height:320px}
+  #pdf-review .actions{gap:4px;flex-wrap:wrap}
+  #pdf-review .button{font-size:12px;min-height:34px;padding:6px 9px;white-space:normal}
+  #pdf-review p[role=status]{font-size:12px}
+  #pdf-review h2{font-size:15px}
+}
+
+#pdf-review .rv-zoom .rv-page{width:max(165%,760px)}
