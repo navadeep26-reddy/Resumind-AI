@@ -147,7 +147,37 @@ class Workspace(unittest.TestCase):
                 self.assertNotIn(b'Docker',r.data)
         self.assertEqual(self.a.post('/interview/evaluate',data=dict(answer='I built a project for 20 users',level='Beginner')).json['score'],75)
 
-    def test_four_links(self):
+    def test_document_review(self):
+        from docx.shared import Pt
+        from analyzer.resume_parser import pymupdf
+        doc = Document()
+        line = doc.add_paragraph()
+        line.add_run("Python ").bold = True
+        line.add_run("programing").font.size = Pt(9)
+        doc.add_table(rows=1,cols=1).cell(0,0).text = "Skills"
+        buf = BytesIO()
+        doc.save(buf)
+        endpoint = "/workspace/correction"
+        response = self.post(self.a,endpoint,resume=(BytesIO(buf.getvalue()),"cv.docx"))
+        self.assertIn(9,response.json["view"]["rows"][0]["sizes"])
+        copy = self.post(self.a,endpoint,resume=(BytesIO(buf.getvalue()),"cv.docx"),
+                         edits='{"0":"Python programming"}', resize='[0]')
+        edited = Document(BytesIO(copy.data))
+        self.assertEqual(edited.paragraphs[0].text,"Python programming")
+        self.assertTrue(edited.paragraphs[0].runs[0].bold)
+        self.assertEqual(edited.paragraphs[0].runs[1].font.size.pt,10)
+        self.assertEqual(edited.tables[0].cell(0,0).text,"Skills")
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_text((72,72),"Python programing")
+            data = pdf.tobytes()
+        response = self.post(self.a,endpoint,resume=(BytesIO(data),"cv.pdf"),
+                             edits='{"0":"Python programming"}')
+        with pymupdf.open(stream=response.data,filetype="pdf") as annotated:
+            page = annotated[0]
+            self.assertEqual(page.get_text().strip(),"Python programing")
+            self.assertIn("Python programming",page.first_annot.info["content"])
+
+    def test_workspace_links(self):
         import re
         self.register(self.a)
         routes=['/tools/dashboard','/','/tools/builder','/tools/matcher']
@@ -157,7 +187,8 @@ class Workspace(unittest.TestCase):
                 self.assertEqual(r.status_code,200)
                 html=r.get_data(as_text=True)
                 rail=html.split('<aside')[1].split('</aside>')[0]
-                self.assertEqual(re.findall('href="([^"]+)"',rail),routes)
+                self.assertEqual(re.findall('href="([^"]+)"',rail),
+                                 routes[:2]+['/tools/builder?tab=correction']+routes[2:])
                 self.assertEqual(rail.count('<small>'),1)
                 self.assertIn('href="'+path+'" aria-current="page"',rail)
                 for href in re.findall('href="([^"]+)"',html.split('<main')[1]):
