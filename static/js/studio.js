@@ -74,14 +74,18 @@ function renderReview() {
   layout.removeAttribute('role');
   element(layout,'h3',file.name);
   element(layout,'p',isPDF
-    ? 'Original PDF · Download adds layout notes and selected wording suggestions as comments. Open the comments in your PDF reader to review them.'
+    ? 'Select wording fixes below. The clean PDF applies selected edits in place. Formatting flags stay in this preview.'
     : 'Approximate Word preview · Page breaks, images, headers and complex styling may differ. The download keeps the original Word document and applies selected wording and size edits. Check page breaks in Word.');
   const bar = element(layout,'div',null,'actions');
   const toggle = control(bar,'Hide marks',()=>{
     const clean = pages.classList.toggle('rv-clean');
     toggle.textContent = clean ? 'Show marks' : 'Hide marks';
   });
-  const save = control(bar,isPDF ? 'Download annotated PDF' : 'Download corrected DOCX',async()=>{
+  const save = control(bar,isPDF ? 'Download corrected PDF' : 'Download corrected DOCX',async()=>{
+    if (isPDF && wording && !Object.keys(edits).length) {
+      announce('Select “Apply wording in copy” on a suggestion before downloading.');
+      return;
+    }
     save.disabled = true;
     try {
       const data = new FormData();
@@ -93,7 +97,7 @@ function renderReview() {
       const href = URL.createObjectURL(await response.blob());
       const a = element(bar,'a');
       a.href = href;
-      a.download = 'resume-reviewed.'+view.kind;
+      a.download = 'resume-corrected.'+view.kind;
       a.click();
       a.remove();
       setTimeout(()=>URL.revokeObjectURL(href),60000);
@@ -101,6 +105,35 @@ function renderReview() {
     finally { save.disabled = false; }
   });
   save.className = 'button primary';
+  if (isPDF) {
+    control(bar,'Select all wording fixes',()=>{
+      feedback.querySelectorAll('input[type=checkbox]').forEach(box=>{
+        if (!box.checked) box.click();
+      });
+    });
+  }
+  control(bar,'Find roles',()=>{
+    const form = element(document.body,'form');
+    form.method = 'post';
+    form.action = '/tools/matcher';
+    form.enctype = 'multipart/form-data';
+    form.hidden = true;
+    for (const [name,value] of [['csrf',csrfToken],['source','upload']]) {
+      const field = element(form,'input');
+      field.name = name;
+      field.value = value;
+    }
+    const files = new DataTransfer();
+    files.items.add(file);
+    const resume = element(form,'input');
+    resume.type = 'file';
+    resume.name = 'resume';
+    resume.files = files.files;
+    form.target = '_blank';
+    form.rel = 'noopener';
+    form.submit();
+    form.remove();
+  });
   control(bar,'Close document',()=>{
     if ((Object.keys(edits).length || resize.size) && !confirm('Close this review and discard your selections?')) return;
     documentReview = null;
@@ -223,7 +256,7 @@ function renderReview() {
       box.type = 'checkbox';
       box.checked = i in edits;
       box.onchange = ()=>{if(box.checked) edits[i]=after; else delete edits[i]; refreshWord();};
-      accept.append(isPDF?'Include wording comment':'Apply wording in copy');
+      accept.append('Apply wording in copy');
     }
     row.tips.forEach(tip=>element(card,'p',tip));
     if (!isPDF && row.sizes.some(size=>size<10)) {
@@ -248,6 +281,7 @@ function renderReview() {
       }
     }
     save.disabled = true;
+    element(feedback,'p','Scanned image only. Direct PDF editing needs a PDF with selectable text.');
   }
   announce('Check '+(++runs)+' complete · Wording suggestions: '+wording+' · Formatting flags: '+formatting+' · See margin details below.');
 }
