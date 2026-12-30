@@ -55,3 +55,26 @@ if (input) {
     refresh();
   });
 }
+
+const applyAll = document.querySelector('#apply-all-pdf');
+if (applyAll) {
+  applyAll.addEventListener('click', () => {
+    const message = document.querySelector('#pdf-download-status');
+    try {
+      const binary = atob(document.querySelector('#corrected-pdf-data').textContent.trim());
+      const bytes = new Uint8Array(binary.length);
+      for (let i=0; i<binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'resume-corrected.pdf';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      message.textContent = 'Download started. Only edits marked “Included in PDF” were applied.';
+    } catch {
+      message.textContent = 'Download failed. Keep this page open and try again.';
+    }
+  });
+}
