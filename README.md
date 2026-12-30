@@ -2,15 +2,21 @@
 
 Local Flask resume review for Windows. Analyze. Improve. Get Hired.
 
-## Start in PowerShell
+## Start on Windows
 
-From the project directory, use the existing Python 3.11 environment.
+1. Extract the entire ZIP to a folder (do not launch files inside the ZIP).
+2. Install 64-bit Python 3.12 or 3.11 if it is not already installed.
+3. Double-click **Start.cmd**.
 
+The launcher creates `.venv`, checks and installs the pinned requirements, starts the app on the local computer and opens your default browser at http://127.0.0.1:5000. The first run needs internet to install dependencies. English OCR data is included. Keep the console open while using the app; press Ctrl+C to stop it. If port 5000 is already occupied, close the previous server first.
+
+For manual startup from PowerShell in this project directory:
+
+    py -3.12 -m venv .venv
     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-    .\.venv\Scripts\python.exe app.py
+    .\.venv\Scripts\python.exe launch.py
 
-On a fresh machine create the environment first with `py -3.11 -m venv .venv`.
-Open http://127.0.0.1:5000 and upload a PDF or DOCX up to 10 MiB. Stop the development server with Ctrl+C before restarting after edits. Keep the server on loopback.
+No PowerShell activation is necessary. The application remains bound to loopback. Upload a PDF or DOCX up to 10 MiB.
 
 ## Workspace
 
@@ -46,9 +52,7 @@ Open http://127.0.0.1:5000/tools/dashboard or select the sidebar icon. Guest use
 The optional browser checks require Microsoft Edge at its standard Windows path. Tests use locally generated documents and Arial. No real resume is required.
 Run the additional workspace controls and layout checks with `.\.venv\Scripts\python.exe -m tests.ui_check`. Account and tracker tests use temporary SQLite files.
 
-## Verification status
+## License
 
-The latest local audit passed all 23 unittest cases, all 51 UI iframe checks, OCR outline verification,
-Edge browser smoke checks, and the four-page integration workflow. See [TEST_REPORT.md](TEST_REPORT.md)
-for the feature table and remaining resolution coverage. Current progress is recorded in
-[PROGRESS.md](PROGRESS.md).
+Original project code: MIT License, copyright (c) 2026 Mothe Navadeep Reddy.
+See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled OCR data and separately licensed dependencies.
