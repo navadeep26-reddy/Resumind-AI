@@ -139,32 +139,13 @@ if($('#matchform')){
   }
   chooseSource();
   $('#source').onchange=chooseSource;
-  let pending, revision=0;
-  form.addEventListener('submit',()=>{clearTimeout(pending);revision++;});
-  form.addEventListener('input',event=>{
-    if(event.target.name==='save')return;
-    const ticket=++revision;
-    clearTimeout(pending);
-    if($('#match-output')){
-      $('#match-output').hidden=true;
-      if(form.elements.jd.value.trim() && $('#source').value!=='upload'){
-        pending=setTimeout(async()=>{
-          const data=new FormData(form);
-          data.delete('save');
-          try{
-            const response=await fetch('/tools/matcher',{method:'POST',body:data});
-            const doc=new DOMParser().parseFromString(await response.text(),'text/html');
-            if(ticket!==revision)return;
-            const output=doc.querySelector('#match-output');
-            if(!response.ok || !output)throw Error();
-            $('#match-output').replaceWith(output);
-            toast('Comparison updated');
-          }catch{if(ticket===revision)toast('Check the resume source and compare again.');}
-        },600);
-      }
-    }
-    form.querySelector('[type=submit]').textContent='Compare job →';
+  form.addEventListener('input',()=>{
+    if($('#match-output'))$('#match-output').hidden=true;
   });
+  form.addEventListener('reset',()=>setTimeout(()=>{
+    $('#source').value='upload';
+    form.elements.text.value='';
+    chooseSource();
+  },0));
   if($('#match-output'))$('#match-output').scrollIntoView({block:'start'});
 }
-
