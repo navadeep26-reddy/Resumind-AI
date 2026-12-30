@@ -38,10 +38,8 @@ def render_review(item, *, new=False, original_pdf=None):
     pdf = report(item["filename"], item["today"], item["a"], item["ats"], item["rec"])
     if new:
         review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
-    from analyzer.editor import review
-    edits = [dict(change, line=n) for n,change in enumerate(review(item["text"]),1)
-             if change["before"] != change["after"] or change["notes"]]
-    edits.sort(key=lambda change: change["before"] == change["after"])
+    from analyzer.editor import recommendations
+    edits = recommendations(item["text"])
     corrected = None
     if original_pdf is not None:
         from analyzer.visual_review import prepare_download
@@ -115,6 +113,21 @@ def margin_report(data, kind, meta):
     return notes or ["No margin settings found. Check the original document."]
 
 
+@app.post("/workspace/check-text")
+def check_resume_text():
+    from flask import jsonify
+    from analyzer.editor import recommendations
+    text = request.form.get("text", "")
+    if not text.strip() or len(text) > 60000:
+        return {"error": "Provide resume text up to 60,000 characters."}, 400
+    item = review_state.current()
+    if not item or item["text"].strip() != text.strip():
+        item = review_state.make_review(text, "Resume draft")
+    response = jsonify(edits=recommendations(text), priorities=item["rec"]["tips"][:3])
+    response.cache_control.no_store = True
+    return response
+
+
 @app.post("/workspace/correction")
 def correction():
     from flask import jsonify, send_file
@@ -159,7 +172,11 @@ def correction():
         notes.append("Possible columns or tables. Verify the reading order in the extracted text.")
     if meta["ocr"]:
         notes.append("Check names, numbers and spelling after OCR.")
-    response = jsonify(text=text, notes=notes, view=view)
+    from analyzer.editor import check_rows, recommendations
+    check_rows(view["rows"])
+    scan_edits = recommendations(text) if meta["ocr"] else []
+    priorities = review_state.make_review(text, upload.filename, meta)["rec"]["tips"][:3]
+    response = jsonify(text=text, notes=notes, view=view, scan_edits=scan_edits, priorities=priorities)
     response.cache_control.no_store = True
     return response
 
