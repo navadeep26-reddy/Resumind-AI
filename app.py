@@ -98,7 +98,10 @@ def margin_report(data, kind, meta):
 
 @app.post("/workspace/correction")
 def correction():
-    from flask import jsonify
+    from flask import jsonify, send_file
+    from io import BytesIO
+    import json
+    from analyzer.visual_review import inspect, export_review
 
     upload = request.files.get("resume")
     kind = Path(upload.filename or "").suffix.lower().lstrip(".") if upload else ""
@@ -112,6 +115,16 @@ def correction():
             text, meta = extract(data, kind)
             if len(text) > 60000:
                 return {"error": "Choose a shorter resume (60,000 characters maximum)."}, 400
+            if "edits" in request.form:
+                edits = json.loads(request.form["edits"])
+                if not isinstance(edits,dict) or not all(isinstance(v,str) for v in edits.values()):
+                    return {"error":"Invalid edits."},400
+                result = export_review(data,kind,edits,json.loads(request.form.get("resize","[]")))
+                response = send_file(BytesIO(result),as_attachment=True,
+                                     download_name="resume-reviewed."+kind)
+                response.cache_control.no_store = True
+                return response
+            view = inspect(data,kind)
             try:
                 notes = margin_report(data, kind, meta)
             except Exception:
@@ -120,11 +133,14 @@ def correction():
         return {"error": str(exc)}, 400
     except OcrUnavailable:
         return {"error": "OCR unavailable. Try a searchable PDF or DOCX."}, 503
+    except Exception:
+        app.logger.exception("Document preview failed")
+        return {"error":"Cannot preview this document. Try a searchable PDF."},400
     if meta["columns"] or meta["tables"]:
         notes.append("Possible columns or tables. Verify the reading order in the extracted text.")
     if meta["ocr"]:
         notes.append("Check names, numbers and spelling after OCR.")
-    response = jsonify(text=text, notes=notes)
+    response = jsonify(text=text, notes=notes, view=view)
     response.cache_control.no_store = True
     return response
 
