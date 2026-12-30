@@ -32,7 +32,23 @@ function row(name='',value=''){
   remove.onclick=()=>{item.remove();sync();};
   sections.append(item);
 }
+// The example is only passed to the renderer, never to the form.
+const exampleRows = [
+  ['Personal information', 'Maya Rao\nSoftware Engineer  |  Hyderabad  |  maya@example.com'],
+  ['Summary', 'Backend developer focused on reliable Python services and accessible web tools for students.'],
+  ['Technical skills', 'Python, Flask, JavaScript, SQL, Git, Docker'],
+  ['Experience', 'Software Engineering Intern  |  Northstar Labs  |  2025\nBuilt a Flask API for course registration and added 24 automated tests.\nReduced duplicate requests by adding client-side validation.'],
+  ['Projects', 'Campus Library  |  Python, SQLite\nCreated a searchable catalogue with loan reminders and exportable reports.\n\nTransit Map  |  JavaScript\nDesigned a mobile route planner with keyboard navigation.'],
+  ['Education', 'B.Tech in Computer Science  |  Example Institute  |  2022–2026'],
+  ['Achievements', 'Presented the library project at the campus technology showcase.']
+];
+const previewLabel = paper.parentElement.querySelector('.eyebrow');
 function draw(rows){
+  const sample = !rows.some(([,content])=>content.trim());
+  if (sample) rows = exampleRows;
+  if (previewLabel) previewLabel.textContent = sample
+    ? 'Sample preview · A4 · Start typing to see your resume'
+    : 'Live preview · A4';
   const [color,font,,center]=designs[design.value];
   paper.style.fontFamily=font+',sans-serif';
   paper.replaceChildren();
@@ -47,7 +63,7 @@ function draw(rows){
     body.textContent=lines.join('\n');
     paper.append(header,body);
   }
-  if(!paper.childElementCount)paper.textContent='Your resume will appear here as you type.';
+
 }
 function sync(){
   if(free){draw(parse(raw.value));return;}
@@ -87,6 +103,7 @@ function toggle(){
 }
 $('#toggle').onclick=toggle;
 $('#builder').oninput=sync;
+design.onchange=sync;
 $('#builder').onsubmit=e=>{
   if(free)toggle();
   sync();
