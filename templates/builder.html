@@ -2,11 +2,17 @@
 <div class="studio-tabs"><button type="button" data-studio="samples">Resume samples</button><button type="button" data-studio="editor">Resume editor</button><button type="button" data-studio="correction">Resume correction</button></div>
 <section id="studio-samples" class="studio-panel" hidden><h2>Professional resume samples</h2><p>Fictional examples. Replace all sample details with your own.</p><div id="studio-grid" class="studio-grid"></div></section>
 <section id="studio-correction" class="studio-panel card" hidden><h2>Resume correction</h2><p>Upload an existing resume to check its layout and text, or paste text for rule-based spelling and grammar checks.</p>
-<label>Original resume · PDF or DOCX up to 10 MiB
-<input id="studio-file" type="file" accept=".pdf,.docx"></label>
-<div class="actions"><button type="button" id="studio-upload" class="button primary">Upload and check</button></div>
+<label>Resume text<textarea id="studio-input" rows="7" maxlength="60000" placeholder="Paste your resume here or upload a file below"></textarea></label>
+<div class="actions">
+<input id="studio-file" type="file" accept=".pdf,.docx" hidden>
+<button type="button" id="studio-upload" class="button primary">Upload resume</button>
+<button type="button" id="studio-import" class="button outline">Import current resume</button>
+<button type="button" id="studio-check" class="button outline">Check resume</button>
+</div>
+<p>PDF or DOCX · Up to 10 MiB · Checks start after you choose a file.</p>
 <div id="studio-layout" role="status"></div>
-<p>Margin tips refer to the uploaded file. Applying edits creates a draft in the selected builder template. Your original file stays unchanged.</p><label>Resume text<textarea id="studio-input" rows="12" maxlength="60000"></textarea></label><div class="actions"><button type="button" id="studio-import">Import current resume</button><button type="button" id="studio-check" class="button primary">Check resume</button></div><div id="studio-results" aria-live="polite"></div><button type="button" id="studio-apply" class="button primary">Apply accepted corrections</button></section>
+<p>Margin tips refer to the original file. Accepted edits open in the builder template.</p>
+<div id="studio-results" aria-live="polite"></div><button type="button" id="studio-apply" class="button primary">Apply accepted corrections</button></section>
 <div id="studio-editor" class="studio-panel">
 <div class="actions handoff">
 <button id="reset" class="button outline">Start from scratch</button>
