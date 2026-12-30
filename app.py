@@ -34,13 +34,50 @@ def favicon():
     return app.send_static_file("images/logo.svg")
 
 
+def original_preview(data, edits, text, meta):
+    from collections import defaultdict, deque
+    from analyzer.visual_review import inspect
+
+    view = inspect(data, "pdf")
+    pages = [{"image": image, "marks": []} for image in view["pages"]]
+    positions = defaultdict(deque)
+    layout = []
+    for row in view["rows"]:
+        positions[row["text"].strip()].append(row)
+        if row["tips"]:
+            row["index"] = len(layout)
+            layout.append(row)
+    # Consume even unflagged occurrences so duplicate lines point to the right page.
+    by_line = {edit["line"]: edit for edit in edits}
+    for number, line in enumerate(text.split("\n"), 1):
+        matches = positions.get(line.strip())
+        if matches:
+            row = matches.popleft()
+            if number in by_line:
+                row["edit"] = by_line[number]
+                by_line[number]["page"] = row["page"] + 1
+    for row in view["rows"]:
+        if "edit" not in row and not row["tips"]:
+            continue
+        target = "edit-" + str(row["edit"]["line"]) if "edit" in row else "layout-" + str(row["index"])
+        x,y,w,h = row["box"]
+        pages[row["page"]]["marks"].append(dict(target=target,
+            box=[round(v*100,4) for v in (x,y,w,h)], text=row["text"][:120],
+            automatic=row.get("edit",{}).get("automatic",False)))
+    try:
+        margins = margin_report(data, "pdf", meta)
+    except Exception:
+        margins = []
+    return dict(pages=pages, layout=layout, margins=margins)
+
+
 def render_review(item, *, new=False, original_pdf=None):
     pdf = report(item["filename"], item["today"], item["a"], item["ats"], item["rec"])
     if new:
         review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
     from analyzer.editor import recommendations
     edits = recommendations(item["text"])
-    corrected = None
+    preview = corrected = None
     if original_pdf is not None:
         from analyzer.visual_review import prepare_download
         try:
@@ -50,9 +87,14 @@ def render_review(item, *, new=False, original_pdf=None):
                 corrected = b64encode(output).decode("ascii")
         except Exception:
             app.logger.warning("Could not prepare a layout-preserving copy.")
+        try:
+            with parse_lock:
+                preview = original_preview(original_pdf, edits, item["text"], item["meta"])
+        except Exception:
+            app.logger.warning("Unable to render the original PDF preview.")
     from flask import make_response
     response = make_response(render_template("results.html", pdf=b64encode(pdf).decode("ascii"),
-        recommended_edits=edits, corrected_pdf=corrected, fresh_pdf=original_pdf is not None,
+        recommended_edits=edits, preview=preview, corrected_pdf=corrected, fresh_pdf=original_pdf is not None,
         **item))
     response.cache_control.no_store = True
     return response
