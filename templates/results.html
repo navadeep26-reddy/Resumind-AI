@@ -15,7 +15,9 @@
 {% for n,label in [(a.words,'Words'),(a.count,'Skills'),(rec.tips|length,'Recommendations')] %}<div><strong>{{ n }}</strong>{{ label }}</div>{% endfor %}
 </div>
 <section class="card wide" id="recommended-edits">
-<div class="row"><h2>Recommended edits</h2><a class="button primary" href="/tools/builder?tab=correction">Review corrections</a></div>
+<div class="row"><h2>Recommended edits</h2>{% if preview %}
+<button class="button primary" id="open-review" type="button" aria-haspopup="dialog">Review corrections</button>
+{% else %}<a class="button primary" href="/tools/builder?tab=correction">Review corrections</a>{% endif %}</div>
 {% if corrected_pdf %}
 {% set total = recommended_edits|selectattr('automatic','defined')|list|length %}
 <div class="actions">
@@ -29,7 +31,7 @@
 {% elif meta.kind=='docx' %}<p>For Word documents, use Resume Correction to edit a copy in the original format.</p>{% endif %}
 {% for e in recommended_edits[:5] %}
 <article class="studio-fix">
-{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Manual review' }}</span> {% endif %}<strong>Line {{ e.line }} · {{ e.notes|join(' ') }}</strong>
+{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Manual review' }}</span> {% endif %}<strong>Line {{ e.line }} · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}</strong>
 {% if e.before!=e.after %}
 <p class="studio-before"><b>Original</b> · {{ e.before }}</p>
 <p class="studio-after"><b>Suggested</b> · {{ e.after or 'Remove the repeated line if it is redundant.' }}</p>
@@ -37,7 +39,7 @@
 </article>
 {% else %}<p>No line edits found by the current rules.</p>{% endfor %}
 {% if recommended_edits|length>5 %}<details><summary>Show {{ recommended_edits|length-5 }} more</summary>
-{% for e in recommended_edits[5:] %}<article>{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Manual review' }}</span> {% endif %}<strong>Line {{ e.line }}</strong> · {{ e.notes|join(' ') }}
+{% for e in recommended_edits[5:] %}<article>{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Manual review' }}</span> {% endif %}<strong>Line {{ e.line }}</strong> · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}
 <p>{{ e.before }}</p>{% if e.after and e.after!=e.before %}<p class="studio-after">{{ e.after }}</p>{% endif %}</article>{% endfor %}
 </details>{% endif %}
 {% if rec.tips %}<h3>Top priorities</h3>{% for priority,title,tip in rec.tips[:3] %}<p><strong>{{ title }}</strong> · {{ tip }}</p>{% endfor %}{% endif %}
@@ -67,5 +69,53 @@
 <details class="card wide"><summary>Extracted resume text · {{ a.words }} words</summary>
 <p>OCR used on {{ meta.ocr }} page(s) or images. Check names and numbers for recognition errors.</p><pre>{{ text }}</pre></details>
 </div>
+{% if preview %}
+<dialog id="pdf-review" aria-labelledby="pdf-review-title">
+<div class="pdf-toolbar">
+<div><h2 id="pdf-review-title">Original PDF · {{ filename }}</h2>
+<small>{{ preview.pages|length }} page{{ 's' if preview.pages|length != 1 }} · {{ recommended_edits|length }} line recommendations</small></div>
+<div class="actions">
+<button class="button outline" id="zoom-review" type="button">Zoom in</button>
+<button class="button outline" id="toggle-marks" type="button">Hide marks</button>
+{% if corrected_pdf %}<button class="button primary" id="review-apply" type="button">{{ icon('download') }} Apply all &amp; download corrected PDF</button>{% endif %}
+<button type="button" class="button outline" id="close-review" autofocus>Close</button>
+</div></div>
+<p role="status" id="review-status">{% if corrected_pdf %}{{ total }} automatic {{ 'edit' if total==1 else 'edits' }} · Only edits marked “Included in PDF” are applied. The download has no review marks.{% else %}No automatic edits available. Review the suggestions beside the original pages.{% endif %}</p>
+<div class="rv-grid">
+<div class="rv-pages" tabindex="0" aria-label="Original PDF pages">
+{% for page in preview.pages %}
+<div class="rv-page">
+<img src="data:image/png;base64,{{ page.image }}" alt="Original PDF page {{ loop.index }}">
+{% for mark in page.marks %}
+<button type="button" class="rv-mark {{ 'rv-grammar' if mark.automatic else 'rv-style' }}" data-target="{{ mark.target }}" aria-label="Review {{ mark.text }}" style="left:{{ mark.box[0] }}%;top:{{ mark.box[1] }}%;width:{{ mark.box[2] }}%;height:{{ mark.box[3] }}%"></button>
+{% endfor %}
+</div>
+{% endfor %}
+</div>
+<div class="rv-feedback" tabindex="0" aria-label="All recommendations">
+<h3>Recommended edits</h3>
+{% for e in recommended_edits %}
+<article class="studio-fix" id="edit-{{ e.line }}">
+{% if e.page %}<button class="button outline" type="button" data-show="edit-{{ e.line }}">Page {{ e.page }} · Line {{ e.line }}</button>{% else %}<strong>Line {{ e.line }}</strong>{% endif %}
+<span class="chip">{{ 'Included in PDF' if e.automatic else 'Manual review' }}</span>
+<p>{{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}</p>
+{% if e.before!=e.after %}
+<p class="studio-before">{{ e.before }}</p>
+<p class="studio-after">{{ e.after or 'Remove this line only if it is redundant.' }}</p>
+{% else %}<p>{{ e.before }}</p>{% endif %}
+</article>
+{% else %}<p>No wording changes recommended.</p>{% endfor %}
+<h3>Layout &amp; margins</h3>
+{% for note in preview.margins %}<p>{{ note }}</p>{% endfor %}
+{% for row in preview.layout %}
+<article class="studio-fix" id="layout-{{ row.index }}">
+<button class="button outline" type="button" data-show="{% if row.edit %}edit-{{ row.edit.line }}{% else %}layout-{{ row.index }}{% endif %}">Page {{ row.page+1 }} · {{ row.sizes|join('/') }} pt</button>
+<p>{{ row.text }}</p>{% for tip in row.tips %}<p>{{ tip }}</p>{% endfor %}
+</article>{% endfor %}
+<h3>Other recommendations</h3>
+{% for priority,title,tip in rec.tips %}<article class="studio-fix"><strong>{{ priority }} · {{ title }}</strong><p>{{ tip }}</p></article>{% else %}<p>No further suggestions.</p>{% endfor %}
+</div></div>
+</dialog>
+{% endif %}
 <a class="button outline again" href="/">Analyze another resume {{ icon('arrow') }}</a>
 {% endblock %}
