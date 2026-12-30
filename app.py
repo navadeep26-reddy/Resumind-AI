@@ -34,7 +34,7 @@ def favicon():
     return app.send_static_file("images/logo.svg")
 
 
-def render_review(item, *, new=False):
+def render_review(item, *, new=False, original_pdf=None):
     pdf = report(item["filename"], item["today"], item["a"], item["ats"], item["rec"])
     if new:
         review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
@@ -42,7 +42,22 @@ def render_review(item, *, new=False):
     edits = [dict(change, line=n) for n,change in enumerate(review(item["text"]),1)
              if change["before"] != change["after"] or change["notes"]]
     edits.sort(key=lambda change: change["before"] == change["after"])
-    return render_template("results.html", pdf=b64encode(pdf).decode("ascii"), recommended_edits=edits, **item)
+    corrected = None
+    if original_pdf is not None:
+        from analyzer.visual_review import prepare_download
+        try:
+            with parse_lock:
+                output = prepare_download(original_pdf, edits)
+            if output:
+                corrected = b64encode(output).decode("ascii")
+        except Exception:
+            app.logger.warning("Could not prepare a layout-preserving copy.")
+    from flask import make_response
+    response = make_response(render_template("results.html", pdf=b64encode(pdf).decode("ascii"),
+        recommended_edits=edits, corrected_pdf=corrected, fresh_pdf=original_pdf is not None,
+        **item))
+    response.cache_control.no_store = True
+    return response
 
 
 @app.get("/")
@@ -171,7 +186,8 @@ def analyze():
             "OCR could not read this document. Check tessdata/eng.traineddata "
             "or export a searchable PDF."
         )), 503
-    return render_review(review_state.make_review(text, name, meta), new=True)
+    return render_review(review_state.make_review(text, name, meta), new=True,
+                         original_pdf=data if kind == "pdf" else None)
 
 
 @app.post("/workspace/analyze")
