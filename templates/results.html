@@ -4,7 +4,7 @@
 {% block content %}
 <div class="row heading"><div><div class="eyebrow">Resume analysis · {{ today }}</div><h1>{{ filename }}</h1></div>
 <a class="button primary" download="Resumind-review.pdf" href="data:application/pdf;base64,{{ pdf }}">{{ icon('download') }} Download PDF report</a></div>
-<div class="actions handoff"><a class="button outline" href="/tools/builder?import=1">Edit in Resume Builder</a><a class="button outline" href="/tools/matcher?source=current">Match a job</a></div>
+<div class="actions handoff"><a class="button outline" href="/tools/builder?import=1">Edit in Resume Builder</a><a class="button outline" href="/tools/matcher?source=current">Find roles</a></div>
 <div class="grid">
 {% for label,score,detail in [('Resume score',a.score,a.label),('Estimated ATS compatibility',ats.score,'Heuristic estimate only')] %}
 <section class="card score">
@@ -14,6 +14,24 @@
 <div class="card stats wide">
 {% for n,label in [(a.words,'Words'),(a.count,'Skills'),(rec.tips|length,'Recommendations')] %}<div><strong>{{ n }}</strong>{{ label }}</div>{% endfor %}
 </div>
+<section class="card wide" id="recommended-edits">
+<div class="row"><h2>Recommended edits</h2><a class="button primary" href="/tools/builder?tab=correction">Review corrections</a></div>
+{% if meta.kind in ('pdf','docx') %}<p>To keep the formatting, choose Upload resume in Resume Correction and select the original file again. The analyzer discards the file after processing.</p>{% endif %}
+{% for e in recommended_edits[:5] %}
+<article class="studio-fix">
+<strong>Line {{ e.line }} · {{ e.notes|join(' ') }}</strong>
+{% if e.before!=e.after %}
+<p class="studio-before"><b>Original</b> · {{ e.before }}</p>
+<p class="studio-after"><b>Suggested</b> · {{ e.after or 'Remove the repeated line if it is redundant.' }}</p>
+{% else %}<p>{{ e.before }}</p>{% endif %}
+</article>
+{% else %}<p>No line edits found by the current rules.</p>{% endfor %}
+{% if recommended_edits|length>5 %}<details><summary>Show {{ recommended_edits|length-5 }} more</summary>
+{% for e in recommended_edits[5:] %}<article><strong>Line {{ e.line }}</strong> · {{ e.notes|join(' ') }}
+<p>{{ e.before }}</p>{% if e.after and e.after!=e.before %}<p class="studio-after">{{ e.after }}</p>{% endif %}</article>{% endfor %}
+</details>{% endif %}
+{% if rec.tips %}<h3>Top priorities</h3>{% for priority,title,tip in rec.tips[:3] %}<p><strong>{{ title }}</strong> · {{ tip }}</p>{% endfor %}{% endif %}
+</section>
 <section class="card"><h2>Score breakdown</h2><p>Expand a category to see deductions.</p>
 {% for c in a.categories %}
 <details class="category"><summary>{{ c.name }} <b>{{ c.score }}/{{ c.maximum }}</b></summary>
