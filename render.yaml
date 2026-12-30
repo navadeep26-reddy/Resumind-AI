@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: resumind-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    healthCheckPath: /healthz
+    envVars:
+      - key: RESUMIND_SECRET_KEY
+        generateValue: true
+      - key: RESUMIND_DEMO
+        value: "1"

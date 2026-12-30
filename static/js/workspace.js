@@ -19,7 +19,7 @@ function toast(msg) {
 $('#menu').onclick = () => document.body.classList.toggle('fold');
 $('#shade').onclick = () => document.body.classList.remove('fold');
 document.addEventListener('click', e => {
-  if (!e.target.closest('.profile')) $('.profile').open = false;
+  if ($('.profile') && !e.target.closest('.profile')) $('.profile').open = false;
 });
 setTimeout(() => document.querySelectorAll('.toast').forEach(n => n.remove()), 4500);
 document.querySelectorAll('form[data-busy]').forEach(form => form.onsubmit = () => {
@@ -105,7 +105,7 @@ document.querySelectorAll('#sidebar a').forEach(a=>a.onclick=closeMobile);
 mobile.onchange=()=>{document.body.classList.remove('fold');menuState();};
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
-    closeMobile();$('.profile').open=false;
+    closeMobile();if($('.profile'))$('.profile').open=false;
   }
 });
 menuState();

@@ -42,13 +42,14 @@
 <strong>{{ title|default("Resume Analyzer") }}</strong>
 {% block nav %}{% endblock %}
 <button class="theme" id="theme" aria-label="Toggle dark mode">{{ icon('moon') }}{{ icon('sun') }}</button>
-<details class="profile"><summary aria-label="Account menu">{{ user.name[0]|upper if user else 'G' }}</summary><div class="card">
+{% if not config.RESUMIND_DEMO %}<details class="profile"><summary aria-label="Account menu">{{ user.name[0]|upper if user else 'G' }}</summary><div class="card">
 <strong>{{ user.name if user else 'Guest workspace' }}</strong>
 <button class="link" id="open-account">{{ 'Account' if user else 'Sign in or register' }}</button>
 {% if user %}<form action="/account/logout" method="post"><button>Sign out</button></form>{% endif %}
-</div></details></nav></header>
-{% if page!='settings' %}<dialog id="account"><button id="dismiss" aria-label="Close account">{{ icon('close') }}</button>{% include 'settings.html' %}</dialog>{% endif %}
+</div></details>{% endif %}</nav></header>
+{% if page!='settings' and not config.RESUMIND_DEMO %}<dialog id="account"><button id="dismiss" aria-label="Close account">{{ icon('close') }}</button>{% include 'settings.html' %}</dialog>{% endif %}
 <main class="wrap">
+{% if config.RESUMIND_DEMO %}<p class="card" role="note"><strong>Portfolio demo</strong> · Use sample resumes without personal information. Guest history and edits may disappear whenever the free service restarts. Download documents you want to keep.</p>{% endif %}
 {% for msg in get_flashed_messages() %}<div class="toast" role="status">{{ msg }}</div>{% endfor %}
 {% block content %}{% endblock %}</main>
 <div id="toast" role="status" hidden></div>

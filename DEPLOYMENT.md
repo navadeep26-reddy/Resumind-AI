@@ -35,3 +35,7 @@ docker rm resumind-check
 - Monitor memory, request latency, error rates and disk use. Confirm backups before enabling public access. Keep a previous image and database snapshot for rollback. Drain traffic before reverting the image and verify database compatibility before restoring any snapshot.
 
 Do not scale out with the current SQLite and in-memory guest state. Move durable records and transient workspaces to shared services before adding replicas.
+
+## Free Render portfolio demo
+
+Use the repository's render.yaml as a Render Blueprint. It creates one free Docker web service in Singapore, no paid disk or database, and generates the secret automatically. The runtime uses RENDER_EXTERNAL_HOSTNAME for host validation. Demo mode is guest-only, disables account endpoints and rotates session signing keys on restart. Show sample resumes only. No durable history is promised. Free services may sleep after 15 minutes of inactivity. The actual build and memory limits must be verified after the first deploy.
