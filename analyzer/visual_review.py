@@ -126,22 +126,139 @@ def inspect(data,kind):
     return view
 
 
+def _face(name):
+    import re
+    name = re.sub('[^a-z0-9]', '', name.split('+')[-1].lower())
+    return name.removesuffix('mt').removesuffix('regular')
+
+
+def _font_for(page, span, text, cache):
+    name = span["font"].split("+")[-1]
+    key = (page.number, name)
+    if key in cache:
+        font, alias, buffer = cache[key]
+    else:
+        font = None
+        buffer = None
+        for xref, _, _, base, *_ in page.get_fonts():
+            if xref and _face(base) == _face(name):
+                try:
+                    buffer = page.parent.extract_font(xref)[3]
+                    if buffer:
+                        font = pdf.Font(fontbuffer=buffer)
+                        alias = f"Resumind{xref}"
+                        break
+                except Exception:
+                    continue
+        if font is None:
+            standard = {pdf.Font(fontname=n).name:n for n in
+                        ("helv","hebo","heit","hebi","tiro","tibo","tiit","tibi","cour","cobo","coit","cobi")}
+            alias = standard.get(name)
+            if not alias:
+                raise ResumeError(f"Cannot reuse {name}. Deselect this edit or use the Word original.")
+            font = pdf.Font(fontname=alias)
+            buffer = None
+        cache[key] = font, alias, buffer
+    if any(not font.has_glyph(ord(ch)) or (not buffer and ord(ch)>255) for ch in text):
+        raise ResumeError(f"The embedded {name} font lacks a required character. Deselect this edit or use Word.")
+    return font, alias, buffer
+
+
+def _split_edits(spans, replacement):
+    # Retain each run's style when a suggestion spans bold and regular text.
+    parts = [s["text"] for s in spans]
+    original = "".join(parts)
+    starts = []
+    pos = 0
+    for part in parts:
+        starts.append(pos)
+        pos += len(part)
+    for op,a,b,c,d in reversed(SequenceMatcher(None,original,replacement).get_opcodes()):
+        if op == "equal":
+            continue
+        for i,lo in enumerate(starts):
+            hi = lo + len(spans[i]["text"])
+            here = lo <= a < hi or (i == len(parts)-1 and a == len(original))
+            if not here and (hi <= a or lo >= b):
+                continue
+            parts[i] = parts[i][:max(0,a-lo)] + (replacement[c:d] if here else "") + parts[i][max(0,b-lo):]
+    return parts
+
+
+def correct_pdf(data, edits):
+    index = 0
+    used = set()
+    fonts = {}
+    with pdf.open(stream=data,filetype="pdf") as doc:
+        for page in doc:
+            changes = []
+            spans_on_page = []
+            for block in page.get_text("dict",flags=0)["blocks"]:
+                for line in block.get("lines",[]):
+                    spans = line["spans"]
+                    if not any(s["text"].strip() for s in spans):
+                        continue
+                    spans_on_page.extend(spans)
+                    key = str(index)
+                    index += 1
+                    if key not in edits:
+                        continue
+                    used.add(key)
+                    value = edits[key]
+                    if (tuple(line["dir"]) != (1,0) or len(value)>5000 or
+                            any(ch in value for ch in "\r\n\x00")):
+                        raise ResumeError(f"Cannot safely edit this line on page {page.number+1}.")
+                    for span, new in zip(spans,_split_edits(spans,value)):
+                        if span["text"] != new:
+                            changes.append((span,new))
+            # Strip review annotations from the copy, retaining links and forms.
+            for mark in list(page.annots()):
+                if mark.type[1] in {"Highlight","Text","FreeText","Underline","StrikeOut","Squiggly","Caret","Ink","Popup"}:
+                    page.delete_annot(mark)
+                elif mark.type[1] == "Redact" and changes:
+                    raise ResumeError("Resolve pending redactions in the original PDF before editing.")
+            if not changes:
+                continue
+            writes = []
+            for span,new in changes:
+                rect = pdf.Rect(span["bbox"])
+                origin = pdf.Point(span["origin"])
+                size = span["size"]
+                # A narrow strip removes only glyphs on the intended baseline.
+                strip = pdf.Rect(rect.x0+.05,origin.y-size*.38,rect.x1-.05,origin.y-size*.22)
+                if strip.is_empty or any(other is not span and other["text"].strip() and
+                        pdf.Rect(other["bbox"]).intersects(strip) for other in spans_on_page):
+                    raise ResumeError(f"Overlapping text on page {page.number+1}. Deselect the edit near “{span['text'][:35]}”.")
+                page.add_redact_annot(strip,fill=False,cross_out=False)
+                if not new.strip():
+                    continue
+                font, alias, buf = _font_for(page,span,new,fonts)
+                width = font.text_length(new,fontsize=size)
+                scale = min(1, (rect.x1-origin.x)/max(.01,width))
+                if scale < .8:
+                    raise ResumeError(f"Correction would overflow page {page.number+1} near “{new[:35]}”. Deselect it or edit the Word original.")
+                writes.append((origin,new,alias,buf,size,scale,pdf.sRGB_to_pdf(span["color"])))
+            page.apply_redactions(images=0,graphics=0,text=0)
+            for origin,new,alias,buf,size,scale,color in writes:
+                if buf:
+                    page.insert_font(fontname=alias,fontbuffer=buf)
+                page.insert_text(origin,new,fontname=alias,fontsize=size,color=color,
+                                 morph=(origin,pdf.Matrix(scale,1)))
+            # Never return an apparently successful file with missing glyphs.
+            visible = "".join(page.get_text().split())
+            for _,new,*_ in writes:
+                if "".join(new.split()) not in visible:
+                    raise ResumeError(f"Could not verify the replacement on page {page.number+1}. Use the Word original.")
+        if set(edits) != used:
+            raise ResumeError("The selected line was not found. Reopen the document.")
+        return doc.tobytes(garbage=4,deflate=True)
+
+
 def export_review(data,kind,edits,resize):
     if not isinstance(edits,dict) or len(edits)>1000:
         raise ResumeError("Invalid selection.")
     if kind=="pdf":
-        rows = inspect(data,kind)["rows"]
-        with pdf.open(stream=data,filetype="pdf") as doc:
-            for i,row in enumerate(rows):
-                notes = list(row["tips"])
-                if str(i) in edits:
-                    notes.insert(0,"Suggested wording: "+edits[str(i)])
-                if notes:
-                    page = doc[row["page"]]
-                    mark = page.add_highlight_annot(pdf.Rect(row["source"]))
-                    mark.set_info(content="\n".join(notes), title="Resumind AI")
-                    mark.update()
-            return doc.tobytes()
+        return correct_pdf(data,edits)
     doc = Document(BytesIO(data))
     paragraphs = []
     for item in doc.iter_inner_content():
