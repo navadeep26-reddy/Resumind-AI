@@ -45,6 +45,213 @@ function invalidate() {
   g('studio-results').replaceChildren();
 }
 input.addEventListener('input', invalidate);
+let documentReview = null;
+function element(parent,tag,text,cls) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function control(parent,text,fn) {
+  const button = element(parent,'button',text,'button outline');
+  button.type = 'button';
+  button.onclick = fn;
+  return button;
+}
+function documentMode(active) {
+  input.closest('label').hidden = apply.hidden = g('studio-import').hidden = active;
+  const note = g('text-mode-note');
+  if (note) note.hidden = active;
+  out.hidden = active;
+}
+function renderReview() {
+  const {file,result,edits,resize} = documentReview;
+  const view = result.view;
+  const isPDF = view.kind === 'pdf';
+  documentMode(true);
+  layout.replaceChildren();
+  layout.removeAttribute('role');
+  element(layout,'h3',file.name);
+  element(layout,'p',isPDF
+    ? 'Original PDF · Download adds layout notes and selected wording suggestions as comments. Open the comments in your PDF reader to review them.'
+    : 'Approximate Word preview · Page breaks, images, headers and complex styling may differ. The download keeps the original Word document and applies selected wording and size edits. Check page breaks in Word.');
+  const bar = element(layout,'div',null,'actions');
+  const toggle = control(bar,'Hide marks',()=>{
+    const clean = pages.classList.toggle('rv-clean');
+    toggle.textContent = clean ? 'Show marks' : 'Hide marks';
+  });
+  const save = control(bar,isPDF ? 'Download annotated PDF' : 'Download corrected DOCX',async()=>{
+    save.disabled = true;
+    try {
+      const data = new FormData();
+      data.append('resume',file);
+      data.append('edits',JSON.stringify(edits));
+      data.append('resize',JSON.stringify([...resize]));
+      const response = await fetch('/workspace/correction',{method:'POST',body:data,headers:{'X-CSRF-Token':csrfToken}});
+      if (!response.ok) throw Error((await response.json()).error || 'Download failed.');
+      const href = URL.createObjectURL(await response.blob());
+      const a = element(bar,'a');
+      a.href = href;
+      a.download = 'resume-reviewed.'+view.kind;
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(href),60000);
+    } catch (e) { announce(e.message); }
+    finally { save.disabled = false; }
+  });
+  save.className = 'button primary';
+  control(bar,'Close document',()=>{
+    if ((Object.keys(edits).length || resize.size) && !confirm('Close this review and discard your selections?')) return;
+    documentReview = null;
+    documentMode(false);
+    invalidate();
+    layout.replaceChildren();
+    picker.value = '';
+  });
+  element(layout,'p','Amber · wording      /      Violet · formatting      /      Select a marked line to review it.');
+  const grid = element(layout,'div',null,'rv-grid');
+  const pages = element(grid,'div',null,'rv-pages');
+  const feedback = element(grid,'div',null,'rv-feedback');
+  element(feedback,'h3','Layout & margins');
+  result.notes.forEach(note=>element(feedback,'p',note));
+  const sizes = [...new Set(view.rows.flatMap(r=>r.sizes))].sort((a,b)=>a-b);
+  element(feedback,'p',sizes.length ? 'Detected sizes · '+sizes.slice(0,16).join(', ')+' pt' : 'Font sizes unavailable for this file.');
+  const cards = element(feedback,'div');
+  let wording = 0, formatting = 0;
+  const marks = {};
+  if (isPDF) {
+    view.pages.forEach((img,i)=>{
+      const page = element(pages,'div',null,'rv-page');
+      const image = element(page,'img');
+      image.src = 'data:image/png;base64,'+img;
+      image.alt = 'Original page '+(i+1);
+    });
+  } else {
+    const page = element(pages,'div',null,'rv-page');
+    const unit = pt => (100*pt/Math.max(1,view.width))+'cqw';
+    page.style.minHeight = unit(view.height);
+    page.style.padding = view.padding.map(unit).join(' ');
+    function paragraph(parent,i) {
+      const r = view.rows[i];
+      const line = marks[i] = element(parent,'div',null,'rv-wordline');
+      Object.assign(line.style,{textAlign:r.align,marginLeft:unit(r.left),marginBottom:unit(r.after),fontSize:unit(11)});
+      r.runs.forEach(run=>{
+        const span = element(line,'span',run.text);
+        span.dataset.size = run.size || 11;
+        Object.assign(span.style,{fontSize:unit(run.size||11),fontFamily:run.name||'Calibri, Arial, sans-serif',
+          fontWeight:run.bold?'bold':'normal',fontStyle:run.italic?'italic':'normal',color:run.color?'#'+run.color:'#161616'});
+      });
+    }
+    for (const block of view.blocks) {
+      if (typeof block === 'number') paragraph(page,block);
+      else block.forEach(row=>{
+        const tr = element(page,'div',null,'rv-table');
+        row.forEach(cell=>{
+          const td = element(tr,'div');
+          cell.forEach(i=>paragraph(td,i));
+        });
+      });
+    }
+  }
+  view.rows.forEach((row,i)=>{
+    let after = row.text;
+    rules.forEach(([re,value])=>after=after.replace(re,value));
+    const change = after !== row.text;
+    if (!change && !row.tips.length) return;
+    if (change) wording++;
+    formatting += row.tips.length;
+    const label = (isPDF?'Page '+(row.page+1):'Paragraph '+(i+1))+
+        (row.sizes.length?' · '+row.sizes.join('/')+' pt':'')+
+        (isPDF?' · '+row.left+' pt from left':' · '+row.align);
+    const card = element(cards,'article',null,'studio-fix');
+    let mark = marks[i];
+    if (isPDF) {
+      mark = element(pages.children[row.page],'button',null,'rv-mark');
+      mark.type='button';
+      const [left,top,width,height] = row.box.map(n=>n*100+'%');
+      Object.assign(mark.style,{left,top,width,height});
+    } else {
+      mark.tabIndex = 0;
+      mark.setAttribute('role','button');
+      mark.onkeydown = e=>{if(e.key==='Enter')mark.click();};
+    }
+    mark.classList.add(change?'rv-grammar':'rv-style');
+    mark.title = label+' · '+row.text;
+    mark.setAttribute('aria-label',mark.title);
+    function select(target) {
+      pages.classList.remove('rv-clean');
+      toggle.textContent = 'Hide marks';
+      grid.querySelectorAll('.rv-active,.rv-selected').forEach(n=>n.classList.remove('rv-active','rv-selected'));
+      mark.classList.add('rv-selected');
+      card.classList.add('rv-active');
+      target.scrollIntoView({block:'center'});
+    }
+    mark.onclick = ()=>select(card);
+    control(card,label,()=>select(mark));
+    element(card,'p',row.text,change?'studio-before':'');
+    function refreshWord() {
+      if (isPDF) return;
+      const spans = [...mark.children];
+      let start = 0, end = 0;
+      if (i in edits) {
+        while (start < row.text.length && row.text[start] === after[start]) start++;
+        while (end < Math.min(row.text.length,after.length)-start &&
+               row.text[row.text.length-end-1] === after[after.length-end-1]) end++;
+      }
+      let offset = 0;
+      spans.forEach((span,n)=>{
+        const original = row.runs[n].text;
+        const size = Number(span.dataset.size);
+        span.style.fontSize = (100*(resize.has(i)?Math.max(10,size):size)/Math.max(view.width,1))+'cqw';
+        const limit = offset + original.length;
+        let value = original;
+        if (i in edits) {
+          const prefix = original.slice(0,Math.max(0,start-offset));
+          const insert = (offset<=start && (start<limit || n===spans.length-1)) ? after.slice(start,after.length-end) : '';
+          const suffix = original.slice(Math.max(0,row.text.length-end-offset));
+          value = prefix+insert+suffix;
+        }
+        span.textContent = value;
+        offset = limit;
+      });
+    }
+    if (change) {
+      element(card,'p',after,'studio-after');
+      const accept = element(card,'label');
+      const box = element(accept,'input');
+      box.type = 'checkbox';
+      box.checked = i in edits;
+      box.onchange = ()=>{if(box.checked) edits[i]=after; else delete edits[i]; refreshWord();};
+      accept.append(isPDF?'Include wording comment':'Apply wording in copy');
+    }
+    row.tips.forEach(tip=>element(card,'p',tip));
+    if (!isPDF && row.sizes.some(size=>size<10)) {
+      const label = element(card,'label');
+      const box = element(label,'input');
+      box.type = 'checkbox';
+      box.checked = resize.has(i);
+      box.onchange = ()=>{if(box.checked) resize.add(i); else resize.delete(i); refreshWord();};
+      label.append('Raise text below 10 pt to 10 pt');
+    }
+    refreshWord();
+  });
+  if (!view.rows.some(r=>r.text.trim())) {
+    element(feedback,'p','No selectable text. Layout checks are limited. Review the OCR suggestions below against the original scan.');
+    for (const line of result.text.split('\n')) {
+      let after=line;
+      rules.forEach(([re,value])=>after=after.replace(re,value));
+      if(after!==line) {
+        wording++;
+        element(feedback,'p',line,'studio-before');
+        element(feedback,'p',after,'studio-after');
+      }
+    }
+    save.disabled = true;
+  }
+  announce('Check '+(++runs)+' complete · Wording suggestions: '+wording+' · Formatting flags: '+formatting+' · See margin details below.');
+}
+
 const picker = g('studio-file');
 upload.onclick = () => {
   picker.value = '';
@@ -56,30 +263,21 @@ picker.onchange = async () => {
     alert('Choose a PDF or DOCX up to 10 MiB.');
     return;
   }
-  if (input.value.trim() && !confirm('Replace the correction text with this file?')) return;
+  if (documentReview && !confirm('Replace the current document review?')) return;
   const data = new FormData();
   data.append('resume', file);
   check.disabled = upload.disabled = input.readOnly = g('studio-import').disabled = true;
   invalidate();
   announce('Reading your resume…');
-  layout.replaceChildren();
   try {
     const response = await fetch('/workspace/correction', {
       method:'POST', body:data, headers:{'X-CSRF-Token':csrfToken}
     });
     const result = await response.json().catch(()=>({}));
     if (!response.ok || !result.text) throw Error(result.error || 'Unable to read this file. Refresh and retry.');
-    input.value = result.text;
-    layout.replaceChildren();
-    const heading = document.createElement('h3');
-    heading.textContent = 'Original layout · ' + file.name;
-    layout.append(heading);
-    result.notes.forEach(note=>{
-      const line = document.createElement('p');
-      line.textContent = note;
-      layout.append(line);
-    });
-    runCheck();
+    if (!result.view) throw Error('Restart Resumind AI to enable document review.');
+    documentReview = {file,result,edits:{},resize:new Set()};
+    renderReview();
   } catch (error) {
     announce(error.message);
   } finally {
@@ -151,7 +349,7 @@ function runCheck() {
     console.error(error);
   }
 }
-check.onclick = runCheck;
+check.onclick = () => documentReview ? renderReview() : runCheck();
 g('studio-apply').onclick=()=>{if(checked===null||checked!==g('studio-input').value||!checked.trim()){alert('Check the current text first.');return;}if(!confirm('Replace builder text with reviewed resume?'))return;const lines=checked.split('\n');fixes.forEach(f=>{if(f.accept)lines[f.i]=f.after;});if(free)toggle();populate({name:g('name').value,style:design.value,text:lines.join('\n')});show('editor');};
 if (correctionLink && builderLink) {
   for (const link of [correctionLink, builderLink]) {
