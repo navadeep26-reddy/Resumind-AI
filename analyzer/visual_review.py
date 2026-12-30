@@ -185,7 +185,35 @@ def _split_edits(spans, replacement):
     return parts
 
 
-def correct_pdf(data, edits):
+def _plan_line(page, line, value, spans_on_page, fonts):
+    if (tuple(line["dir"]) != (1,0) or len(value)>5000 or
+            any(ch in value for ch in "\r\n\x00")):
+        raise ResumeError(f"Cannot safely edit this line on page {page.number+1}.")
+    strips, writes = [], []
+    for span,new in zip(line["spans"],_split_edits(line["spans"],value)):
+        if new == span["text"]:
+            continue
+        rect = pdf.Rect(span["bbox"])
+        origin = pdf.Point(span["origin"])
+        size = span["size"]
+        # A narrow strip removes only glyphs on the intended baseline.
+        strip = pdf.Rect(rect.x0+.05,origin.y-size*.38,rect.x1-.05,origin.y-size*.22)
+        if strip.is_empty or any(other is not span and other["text"].strip() and
+                pdf.Rect(other["bbox"]).intersects(strip) for other in spans_on_page):
+            raise ResumeError(f"Overlapping text on page {page.number+1}. Deselect the edit near “{span['text'][:35]}”.")
+        strips.append(strip)
+        if not new.strip():
+            continue
+        font, alias, buf = _font_for(page,span,new,fonts)
+        width = font.text_length(new,fontsize=size)
+        scale = min(1, (rect.x1-origin.x)/max(.01,width))
+        if scale < .8:
+            raise ResumeError(f"Correction would overflow page {page.number+1} near “{new[:35]}”. Deselect it or edit the Word original.")
+        writes.append((origin,new,alias,buf,size,scale,pdf.sRGB_to_pdf(span["color"])))
+    return strips, writes
+
+
+def correct_pdf(data, edits, *, skipped=None):
     index = 0
     used = set()
     fonts = {}
@@ -204,13 +232,7 @@ def correct_pdf(data, edits):
                     if key not in edits:
                         continue
                     used.add(key)
-                    value = edits[key]
-                    if (tuple(line["dir"]) != (1,0) or len(value)>5000 or
-                            any(ch in value for ch in "\r\n\x00")):
-                        raise ResumeError(f"Cannot safely edit this line on page {page.number+1}.")
-                    for span, new in zip(spans,_split_edits(spans,value)):
-                        if span["text"] != new:
-                            changes.append((span,new))
+                    changes.append((key,line,edits[key]))
             # Strip review annotations from the copy, retaining links and forms.
             for mark in list(page.annots()):
                 if mark.type[1] in {"Highlight","Text","FreeText","Underline","StrikeOut","Squiggly","Caret","Ink","Popup"}:
@@ -219,25 +241,21 @@ def correct_pdf(data, edits):
                     raise ResumeError("Resolve pending redactions in the original PDF before editing.")
             if not changes:
                 continue
-            writes = []
-            for span,new in changes:
-                rect = pdf.Rect(span["bbox"])
-                origin = pdf.Point(span["origin"])
-                size = span["size"]
-                # A narrow strip removes only glyphs on the intended baseline.
-                strip = pdf.Rect(rect.x0+.05,origin.y-size*.38,rect.x1-.05,origin.y-size*.22)
-                if strip.is_empty or any(other is not span and other["text"].strip() and
-                        pdf.Rect(other["bbox"]).intersects(strip) for other in spans_on_page):
-                    raise ResumeError(f"Overlapping text on page {page.number+1}. Deselect the edit near “{span['text'][:35]}”.")
-                page.add_redact_annot(strip,fill=False,cross_out=False)
-                if not new.strip():
+            writes, strips = [], []
+            for key,line,value in changes:
+                try:
+                    boxes, replacements = _plan_line(page,line,value,spans_on_page,fonts)
+                except ResumeError:
+                    if skipped is None:
+                        raise
+                    skipped.add(key)
                     continue
-                font, alias, buf = _font_for(page,span,new,fonts)
-                width = font.text_length(new,fontsize=size)
-                scale = min(1, (rect.x1-origin.x)/max(.01,width))
-                if scale < .8:
-                    raise ResumeError(f"Correction would overflow page {page.number+1} near “{new[:35]}”. Deselect it or edit the Word original.")
-                writes.append((origin,new,alias,buf,size,scale,pdf.sRGB_to_pdf(span["color"])))
+                strips.extend(boxes)
+                writes.extend(replacements)
+            if not strips:
+                continue
+            for strip in strips:
+                page.add_redact_annot(strip,fill=False,cross_out=False)
             page.apply_redactions(images=0,graphics=0,text=0)
             for origin,new,alias,buf,size,scale,color in writes:
                 if buf:
@@ -309,3 +327,32 @@ def export_review(data,kind,edits,resize):
         for item in src.infolist():
             dst.writestr(item,doc.part.blob if item.filename=="word/document.xml" else src.read(item))
     return result.getvalue()
+
+
+def prepare_download(data, suggestions):
+    """Match exact report lines to PDF runs, preserving ambiguous or repeated lines."""
+    pending = {e["before"].strip(): e for e in suggestions
+               if e["after"].strip() and e["after"] != e["before"]}
+    if not pending:
+        return None
+    lines = []
+    with pdf.open(stream=data,filetype="pdf") as doc:
+        for page in doc:
+            for block in page.get_text("dict",flags=0)["blocks"]:
+                for line in block.get("lines",[]):
+                    text = "".join(s["text"] for s in line["spans"]).strip()
+                    if text:
+                        lines.append(text)
+    counts = Counter(lines)
+    found = {str(i):pending[line] for i,line in enumerate(lines)
+             if line in pending and counts[line] == 1}
+    if not found:
+        return None
+    skipped = set()
+    result = correct_pdf(data,{k:e["after"] for k,e in found.items()},skipped=skipped)
+    if len(skipped) == len(found):
+        return None
+    for k,e in found.items():
+        if k not in skipped:
+            e["automatic"] = True
+    return result
