@@ -54,7 +54,7 @@ def extract_docx(stream, meta):
                 if rel.reltype == kind and not rel.is_external:
                     lines.extend(_paragraphs(rel.target_part.element))
 
-    if not lines:
+    if len(" ".join(lines).split()) < 35:
         from PIL import Image
         candidates = []
         for part in document.part.package.parts:
@@ -63,7 +63,7 @@ def extract_docx(stream, meta):
             try:
                 with Image.open(BytesIO(part.blob)) as image:
                     width, height = image.size
-                if min(width, height) < 32 or width * height > 26000000:
+                if width < 48 or height < 12 or width * height > 26000000:
                     continue
                 candidates.append((width * height, part))
             except (OSError, ValueError, Image.DecompressionBombError):
