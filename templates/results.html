@@ -6,6 +6,8 @@
 <a class="button primary" download="Resumind-review.pdf" href="data:application/pdf;base64,{{ pdf }}">{{ icon('download') }} Download PDF report</a></div>
 <div class="actions handoff"><a class="button outline" href="/tools/builder?import=1">Edit in Resume Builder</a><a class="button outline" href="/tools/matcher?source=current">Find roles</a></div>
 <div class="grid">
+{% if preview_error %}<section class="card wide"><p role="alert">{{ preview_error }}</p></section>{% endif %}
+{% if preview %}<section class="card wide"><h2>Original resume preview</h2><div style="max-height:65vh;overflow:auto;background:#8882;padding:12px">{% for page in preview.pages %}<img src="data:image/png;base64,{{ page.image }}" alt="Uploaded resume page {{ loop.index }}" style="display:block;width:100%;max-width:850px;margin:0 auto 12px">{% endfor %}</div></section>{% endif %}
 {% for label,score,detail in [('Resume score',a.score,a.label),('Estimated ATS compatibility',ats.score,'Heuristic estimate only')] %}
 <section class="card score">
 <div class="ring" style="--score:{{ score }}%"><strong>{{ score }}<small>/100</small></strong></div>
@@ -19,7 +21,7 @@
 <button class="button primary" id="open-review" type="button" aria-haspopup="dialog">Review corrections</button>
 {% else %}<a class="button primary" href="/tools/builder?tab=correction">Review corrections</a>{% endif %}</div>
 {% if corrected_pdf %}
-{% set total = recommended_edits|selectattr('automatic','defined')|list|length %}
+{% set total = recommended_edits|selectattr('automatic')|list|length %}
 <div class="actions">
 <button id="apply-all-pdf" type="button" class="button primary">{{ icon('download') }} Apply all &amp; download corrected PDF</button>
 </div>
