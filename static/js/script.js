@@ -16,6 +16,58 @@ if (input) {
   const submit = document.querySelector("#submit");
   const initial = submit.innerHTML;
   const notice = document.querySelector("#notice");
+  const preview = document.createElement('section');
+  preview.hidden = true;
+  preview.style.cssText = 'margin:16px 0;text-align:left';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Original resume preview';
+  const message = document.createElement('p');
+  message.setAttribute('role','status');
+  const pages = document.createElement('div');
+  pages.style.cssText = 'max-height:65vh;overflow:auto;background:#8882;padding:8px';
+  const zoom = document.createElement('button');
+  zoom.type = 'button'; zoom.className = 'button outline'; zoom.textContent = 'Zoom in';
+  let enlarged = false;
+  zoom.onclick = () => {
+    enlarged = !enlarged;
+    zoom.textContent = enlarged ? 'Fit width' : 'Zoom in';
+    pages.querySelectorAll('img').forEach(img => img.style.width = enlarged ? '160%' : '100%');
+  };
+  preview.append(heading,message,zoom,pages);
+  notice.before(preview);
+  let controller, lastFile;
+  async function showPreview(file) {
+    if (file === lastFile) return;
+    lastFile = file;
+    if (controller) controller.abort();
+    pages.replaceChildren();
+    preview.hidden = !file;
+    zoom.hidden = true;
+    if (!file) return;
+    controller = new AbortController();
+    const signal = controller.signal;
+    message.textContent = 'Rendering original document…';
+    const data = new FormData();
+    data.append('resume',file);
+    try {
+      const token = document.querySelector('meta[name="csrf-token"]')?.content || input.form.querySelector('[name="csrf"]')?.value || '';
+      const response = await fetch('/workspace/preview',{method:'POST',body:data,signal,headers:{'X-CSRF-Token':token}});
+      const result = await response.json();
+      if (signal.aborted) return;
+      if (!response.ok) throw Error(result.error || 'Preview unavailable.');
+      result.pages.forEach((image,i)=>{
+        const img = document.createElement('img');
+        img.src = 'data:image/png;base64,'+image;
+        img.alt = 'Original resume page '+(i+1);
+        img.style.cssText = 'display:block;width:100%;max-width:none;margin-bottom:8px';
+        pages.append(img);
+      });
+      enlarged = false; zoom.textContent = 'Zoom in'; zoom.hidden = false;
+      message.textContent = result.pages.length+' page(s) · Original document layout';
+    } catch(error) {
+      if (!signal.aborted) message.textContent = error.message+' You can still analyze your resume.';
+    }
+  }
   function refresh() {
     const file = input.files[0];
     notice.textContent = "";
@@ -26,6 +78,7 @@ if (input) {
     document.querySelector(".selection").hidden = !input.files.length;
     document.querySelector("#selected").textContent = input.files.length ?
       file.name + " · " + (file.size / 1024).toFixed(1) + " KB" : "";
+    showPreview(input.files[0]);
   }
   input.onchange = refresh;
   document.querySelector("#remove").onclick = () => { input.value = ""; refresh(); };
