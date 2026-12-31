@@ -55,12 +55,36 @@ def extract_docx(stream, meta):
                     lines.extend(_paragraphs(rel.target_part.element))
 
     if not lines:
+        from PIL import Image
+        candidates = []
         for part in document.part.package.parts:
-            if part.content_type.startswith("image/") and "/media/" in part.partname:
-                if meta["ocr"]>=12:
-                    raise ResumeError("Limit image-only documents to 12 embedded images.")
-                meta["ocr"] += 1
-                lines.append(recognize(part.blob))
+            if not part.content_type.startswith("image/") or "/media/" not in part.partname:
+                continue
+            try:
+                with Image.open(BytesIO(part.blob)) as image:
+                    width, height = image.size
+                if min(width, height) < 32 or width * height > 26000000:
+                    continue
+                candidates.append((width * height, part))
+            except (OSError, ValueError, Image.DecompressionBombError):
+                continue
+        # Prioritize substantial images rather than spending OCR on decorative icons.
+        selected = sorted(candidates, key=lambda item: item[0], reverse=True)[:60]
+        selected_ids = {id(part) for _, part in selected}
+        for _, part in candidates:
+            if id(part) not in selected_ids:
+                continue
+            meta["ocr"] += 1
+            try:
+                recognized = recognize(part.blob)
+            except OcrUnavailable:
+                raise
+            except (OSError, ValueError):
+                continue
+            if recognized.strip():
+                lines.append(recognized)
+        if len(candidates) > len(selected):
+            log.warning("OCR limited to 60 substantial embedded images.")
     return "\n".join(lines)
 
 
