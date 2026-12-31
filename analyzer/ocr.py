@@ -36,6 +36,10 @@ def recognize(blob):
             image = ImageOps.exif_transpose(source).convert("RGBA")
             rgb = Image.new("RGB", image.size, "white")
             rgb.paste(image, mask=image.getchannel("A"))
+            if rgb.height < 64 and rgb.width >= 48:
+                factor = min(4, max(2, 64 // rgb.height))
+                rgb = rgb.resize((rgb.width * factor, rgb.height * factor), Image.Resampling.LANCZOS)
+                rgb = ImageOps.expand(rgb, border=16, fill="white")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         return ""
     try:
