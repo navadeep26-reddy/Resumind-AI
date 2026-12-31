@@ -71,7 +71,7 @@ def original_preview(data, edits, text, meta):
     return dict(pages=pages, layout=layout, margins=margins)
 
 
-def render_review(item, *, new=False, original_pdf=None):
+def render_review(item, *, new=False, original_pdf=None, preview_error=None):
     pdf = report(item["filename"], item["today"], item["a"], item["ats"], item["rec"])
     if new:
         review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
@@ -94,7 +94,7 @@ def render_review(item, *, new=False, original_pdf=None):
             app.logger.warning("Unable to render the original PDF preview.")
     from flask import make_response
     response = make_response(render_template("results.html", pdf=b64encode(pdf).decode("ascii"),
-        recommended_edits=edits, preview=preview, corrected_pdf=corrected, fresh_pdf=original_pdf is not None,
+        recommended_edits=edits, preview=preview, corrected_pdf=corrected, fresh_pdf=original_pdf is not None, preview_error=preview_error,
         **item))
     response.cache_control.no_store = True
     return response
@@ -307,8 +307,17 @@ def analyze():
             "OCR could not read this document. Check tessdata/eng.traineddata "
             "or export a searchable PDF."
         )), 503
+    original_pdf = data if kind == "pdf" else None
+    preview_error = None
+    if kind == "docx":
+        try:
+            with parse_lock:
+                original_pdf = preview_pdf(data, kind)
+        except Exception:
+            app.logger.exception("Word preview conversion failed")
+            preview_error = "Word preview unavailable. Install LibreOffice and restart the app, or upload a PDF exported from Word."
     return render_review(review_state.make_review(text, name, meta), new=True,
-                         original_pdf=data if kind == "pdf" else None)
+                         original_pdf=original_pdf, preview_error=preview_error)
 
 
 @app.post("/workspace/analyze")
