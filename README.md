@@ -1,14 +1,114 @@
+<div align="center">
+
+<img src="static/images/logo.svg" alt="Resumind AI logo" width="82">
+
 # Resumind AI 4.0
 
-Local Flask resume review for Windows. Analyze. Improve. Get Hired.
+**Resume analysis, ATS evaluation, document correction & career matching**
+
+Analyze. Improve. Get Hired.
+
+![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-Web%20Application-000000?logo=flask&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-Local%20Storage-003B57?logo=sqlite&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Deployment-2496ED?logo=docker&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+
+[Features](#features) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
+
+</div>
+
+Resumind AI is a Python/Flask career preparation application for analyzing PDF and DOCX resumes, assessing ATS readiness, recommending improvements, building resumes and comparing skills with job descriptions. Its scoring and text analysis are local, deterministic and explainable; no paid AI API, external LLM or GPU is required.
+
+## Features
+
+| Module | Capabilities |
+| --- | --- |
+| Workspace dashboard | Resume history and progress summaries; guest and local account workflows. |
+| Resume Analyzer | PDF/DOCX extraction, OCR for scanned pages, resume score, ATS estimate, skill detection, original page preview and downloadable analysis report. |
+| Resume Correction | Spelling, basic grammar, wording, font-size, alignment and margin suggestions; visual review and supported edits with PDF/DOCX export. |
+| Resume Builder | Five resume styles, draft editing and PDF/DOCX export. |
+| Job Matcher | Compare against a job description or discover matching career roles from a resume without a job description; identify missing skills and keyword alignment. |
+
+The current sidebar focuses on these workflows. Additional workspace routes implement career exploration, skill-gap analysis, interview practice, cover letters, application tracking, saved resumes and progress analytics.
+
+### Review and correction workflow
+
+1. Upload a PDF or DOCX and preview the original pages.
+2. Analyze the resume to see its score, ATS checks and suggested improvements.
+3. Open **Review corrections** to compare the recommendations with the original PDF and inspect layout and margins.
+4. Use **Apply all & download corrected PDF** on the original analysis page when a clean, safely edited copy is available. No second upload is required for eligible automatic edits.
+5. Review manual suggestions separately. Automatic PDF correction only applies changes that fit the existing layout and available fonts. Scanned text, unsupported fonts and edits that do not fit may require manual correction. Word preview requires LibreOffice, and rendering can differ from Microsoft Word.
+
+## Technical skills
+
+| Domain | Skills and technologies demonstrated |
+| --- | --- |
+| Backend engineering | Python, Flask, HTTP routes, form handling, input validation, Jinja templating and session management |
+| Frontend development | HTML5, CSS3, vanilla JavaScript, responsive UI, client-side file previews and browser local storage |
+| Applied NLP and information retrieval | Regular expressions, keyword extraction, rule-based language checks, TF-IDF and cosine similarity (implemented in Python) |
+| Document processing | PDF parsing and editing, DOCX parsing and generation, page rendering, image processing, optical character recognition (OCR) and layout-aware correction |
+| Data and security | SQLite, local account management, password hashing, CSRF protection, session controls and upload-size validation |
+| Software quality | Python unittest, browser integration tests, regression tests and modular architecture |
+| DevOps and deployment | Git, GitHub, Docker, Gunicorn, Render Blueprint, virtual environments and Windows command scripting |
+
+## Packages and dependencies
+
+Direct dependencies below match the pinned versions in [requirements.txt](requirements.txt) and [requirements-prod.txt](requirements-prod.txt). This is not a list of every transitive dependency.
+
+| Package | Version | Used for |
+| --- | --- | --- |
+| Flask | 3.1.3 | Web application, routing, request handling and template rendering |
+| Werkzeug | 3.1.9 | Password hashing and web utilities |
+| PyMuPDF | 2.3 | PDF text extraction, page rendering, OCR integration and layout-aware editing |
+| python-docx | 1.2.0 | DOCX extraction, formatting and document generation |
+| Pillow | 13.0.0 | Image preprocessing for OCR |
+| ReportLab | 5.2.0 | PDF reports and generated documents |
+| websocket-client | 1.9.2 | Local Edge browser integration tests |
+| scikit-learn | 1.9.1 | Windows-only fallback for the MSVC runtime; the matcher itself uses custom Python TF-IDF |
+| Gunicorn | 27.0.1 | Production WSGI server (production requirements only) |
+
+**Other components:** Jinja2 (via Flask), Python's built-in `sqlite3`, `re`, `math`, `collections` and `unittest`; bundled English Tesseract OCR language data (`tessdata/eng.traineddata`); separately installed LibreOffice Writer for DOCX previews.
+
+## Architecture
+
+```text
+Browser (HTML / CSS / JavaScript + Jinja templates)
+           |
+           v
+Flask application (app.py / workspace.py)
+           |
+           +-- Resume parsing & OCR
+           +-- Scoring, ATS checks & skill extraction
+           +-- Job matching & career recommendations
+           +-- Visual document review & PDF/DOCX exports
+           +-- Accounts, review state & SQLite storage
+```
+
+| Path | Responsibility |
+| --- | --- |
+| `app.py` | Uploads, analysis, original preview and correction endpoints |
+| `analyzer/` | Parsing, OCR, scoring, ATS, matching, editing and document generation |
+| `templates/`, `static/` | Jinja pages, styles, scripts and visual assets |
+| `workspace.py`, `review_state.py` | Workspace tools and review lifecycle |
+| `accounts.py`, `storage.py`, `tracker.py` | Accounts, local database and tracking |
+| `tests/` | Application, workspace, preview, hosted and browser checks |
+| `Start.cmd`, `launch.py` | Windows startup |
+| `Dockerfile`, `wsgi.py`, `render.yaml` | Containerized hosting and Render demo configuration |
 
 ## Start on Windows
 
-1. Extract the entire ZIP to a folder (do not launch files inside the ZIP).
+1. Clone this repository or extract the entire ZIP to a folder (do not launch files inside the ZIP).
 2. Install 64-bit Python 3.12 or 3.11 if it is not already installed.
 3. Double-click **Start.cmd**.
 
 The launcher creates `.venv`, checks and installs the pinned requirements, starts the app on the local computer and opens your default browser at http://127.0.0.1:5000. The first run needs internet to install dependencies. English OCR data is included. Keep the console open while using the app; press Ctrl+C to stop it. If port 5000 is already occupied, close the previous server first.
+
+From PowerShell, navigate to the directory containing `Start.cmd`, then run:
+
+```powershell
+.\Start.cmd
+```
 
 For manual startup from PowerShell in this project directory:
 
@@ -61,6 +161,10 @@ Open http://127.0.0.1:5000/tools/dashboard or select the sidebar icon. Guest use
 - The separate ATS estimate averages verifiable checks using full, half and zero credit for pass, warning and fail. It cannot predict proprietary screening decisions. Columns, table layout, dates, reading order and heading detection are approximate. Mixed layouts and unusual wording can lead to missed or misclassified content.
 - Console diagnostics report formats, sizes, page counts, OCR decisions and timings. No external AI service or API key is required.
 
+## Deployment
+
+A Linux Docker deployment is configured using Gunicorn and the hosted entry point `wsgi.py`. The [Render Blueprint](render.yaml) defines a free portfolio demo service; demo mode is guest-only and does not promise durable history. Use synthetic resumes in public demos. No live deployment URL is assumed. The current Dockerfile does not install LibreOffice, so hosted DOCX layout previews require additional configuration. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration, health checks and hosting limitations.
+
 ## Tests
 
     .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -68,6 +172,10 @@ Open http://127.0.0.1:5000/tools/dashboard or select the sidebar icon. Guest use
 
 The optional browser checks require Microsoft Edge at its standard Windows path. Tests use locally generated documents and Arial. No real resume is required.
 Run the additional workspace controls and layout checks with `.\.venv\Scripts\python.exe -m tests.ui_check`. Account and tracker tests use temporary SQLite files.
+
+## Author
+
+**Mothe Navadeep Reddy** — [GitHub profile](https://github.com/navadeep26-reddy)
 
 ## License
 
