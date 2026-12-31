@@ -155,6 +155,68 @@ def margin_report(data, kind, meta):
     return notes or ["No margin settings found. Check the original document."]
 
 
+def preview_pdf(data, kind):
+    if kind == "pdf":
+        return data
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    from zipfile import ZipFile
+    from io import BytesIO
+    with ZipFile(BytesIO(data)) as archive:
+        if sum(info.file_size for info in archive.infolist()) > 100 * 1024 * 1024:
+            raise ValueError("Document is too large to render.")
+    candidates = [shutil.which("soffice"), shutil.which("libreoffice")]
+    for key in ("ProgramFiles", "ProgramFiles(x86)"):
+        if os.environ.get(key):
+            candidates.append(str(Path(os.environ[key]) / "LibreOffice/program/soffice.exe"))
+    executable = next((p for p in candidates if p and Path(p).is_file()), None)
+    if not executable:
+        raise ValueError("Install LibreOffice to preview Word resumes in their original layout.")
+    with tempfile.TemporaryDirectory() as directory:
+        folder = Path(directory)
+        source = folder / "resume.docx"
+        source.write_bytes(data)
+        subprocess.run([executable, "-env:UserInstallation=" + (folder / "profile").as_uri(),
+                        "--headless", "--convert-to", "pdf:writer_pdf_Export",
+                        "--outdir", directory, str(source)],
+                       capture_output=True, timeout=45, check=True)
+        return (folder / "resume.pdf").read_bytes()
+
+
+@app.post("/workspace/preview")
+def upload_preview():
+    from flask import jsonify
+    from analyzer.resume_parser import pymupdf
+    upload = request.files.get("resume")
+    kind = Path(upload.filename or "").suffix.lower().lstrip(".") if upload else ""
+    if kind not in {"pdf", "docx"}:
+        return {"error": "Choose a PDF or DOCX."}, 400
+    data = upload.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        return {"error": "Choose a file up to 10 MiB."}, 413
+    try:
+        with parse_lock:
+            pdf = preview_pdf(data, kind)
+            with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+                if doc.needs_pass or len(doc) > 30:
+                    raise ValueError("Preview supports unlocked documents up to 30 pages.")
+                pages = []
+                for page in doc:
+                    scale = min(1.6, 1400 / max(page.rect.width, page.rect.height))
+                    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+                    pages.append(b64encode(pix.tobytes("png")).decode("ascii"))
+        response = jsonify(pages=pages)
+        response.cache_control.no_store = True
+        return response
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
+    except Exception:
+        app.logger.exception("Upload preview failed")
+        return {"error": "Unable to render this document. Analysis is still available."}, 400
+
+
 @app.post("/workspace/check-text")
 def check_resume_text():
     from flask import jsonify
