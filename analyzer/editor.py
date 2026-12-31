@@ -18,7 +18,7 @@ def review(text, *, seen=None):
         notes = []
         after = line
         if len(key.split())>=3 and key in seen:
-            notes.append("Duplicate line. Accept to remove it.")
+            notes.append("Duplicate line. Check whether it should be removed.")
             after = ""
         else:
             seen.add(key)
