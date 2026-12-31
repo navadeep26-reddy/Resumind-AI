@@ -18,6 +18,23 @@ For manual startup from PowerShell in this project directory:
 
 No PowerShell activation is necessary. The application remains bound to loopback. Upload a PDF or DOCX up to 10 MiB.
 
+## Original resume preview (PDF and DOCX)
+
+PDF files are previewed directly. For Word documents, install free LibreOffice Writer so
+Resumind can convert a temporary copy to PDF locally and display the original page layout
+instead of a plain-text reconstruction. The launcher reports whether LibreOffice is detected.
+
+On Windows, install it from PowerShell:
+
+    winget install --id TheDocumentFoundation.LibreOffice -e
+
+Or download the installer from https://www.libreoffice.org/download/download-libreoffice/.
+Restart `Start.cmd` after installation. Choose a PDF or DOCX in the Resume Analyzer to
+see its preview before analysis. The original page preview is also available in the
+analysis results. Word conversion may differ slightly from Microsoft Word, especially
+when the original fonts are not installed. For the most faithful preview, export a PDF
+directly from the original application. If conversion fails, text analysis remains available.
+
 ## Workspace
 
 Open http://127.0.0.1:5000/tools/dashboard or select the sidebar icon. Guest users can analyze resumes, compare a job, explore 20 roles, prepare for interviews and build documents. Use Settings to register locally. The server initializes instance/workspace.sqlite on startup using Python's built-in sqlite3. The SQLite file is private to this installation but is not encrypted. Restrict access to the project directory. No GPU, external AI key, cloud database or Google login is required.
