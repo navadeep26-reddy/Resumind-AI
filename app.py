@@ -158,31 +158,8 @@ def margin_report(data, kind, meta):
 def preview_pdf(data, kind):
     if kind == "pdf":
         return data
-    import os
-    import shutil
-    import subprocess
-    import tempfile
-    from zipfile import ZipFile
-    from io import BytesIO
-    with ZipFile(BytesIO(data)) as archive:
-        if sum(info.file_size for info in archive.infolist()) > 100 * 1024 * 1024:
-            raise ValueError("Document is too large to render.")
-    candidates = [shutil.which("soffice"), shutil.which("libreoffice")]
-    for key in ("ProgramFiles", "ProgramFiles(x86)"):
-        if os.environ.get(key):
-            candidates.append(str(Path(os.environ[key]) / "LibreOffice/program/soffice.exe"))
-    executable = next((p for p in candidates if p and Path(p).is_file()), None)
-    if not executable:
-        raise ValueError("Install LibreOffice to preview Word resumes in their original layout.")
-    with tempfile.TemporaryDirectory() as directory:
-        folder = Path(directory)
-        source = folder / "resume.docx"
-        source.write_bytes(data)
-        subprocess.run([executable, "-env:UserInstallation=" + (folder / "profile").as_uri(),
-                        "--headless", "--convert-to", "pdf:writer_pdf_Export",
-                        "--outdir", directory, str(source)],
-                       capture_output=True, timeout=45, check=True)
-        return (folder / "resume.pdf").read_bytes()
+    from analyzer.word_preview import convert_word
+    return convert_word(data)
 
 
 @app.post("/workspace/preview")
@@ -313,9 +290,11 @@ def analyze():
         try:
             with parse_lock:
                 original_pdf = preview_pdf(data, kind)
+        except ValueError as exc:
+            preview_error = str(exc)
         except Exception:
             app.logger.exception("Word preview conversion failed")
-            preview_error = "Word preview unavailable. Install LibreOffice and restart the app, or upload a PDF exported from Word."
+            preview_error = "Word preview unavailable. Try exporting your resume as PDF."
     return render_review(review_state.make_review(text, name, meta), new=True,
                          original_pdf=original_pdf, preview_error=preview_error)
 
