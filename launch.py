@@ -21,6 +21,13 @@ def main():
         print("OCR data is missing or damaged. Re-extract the complete project ZIP.")
         return 1
 
+    from analyzer.word_preview import find_libreoffice, INSTALL_MESSAGE
+    if find_libreoffice():
+        print("LibreOffice detected: original DOCX previews enabled.", flush=True)
+    else:
+        print(INSTALL_MESSAGE, flush=True)
+        print("PDF previews and resume analysis remain available.", flush=True)
+
     from app import app
     logging.basicConfig(level=logging.INFO)
     try:
