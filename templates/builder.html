@@ -27,6 +27,10 @@
 <div id="sections"></div>
 <label hidden id="rawlabel">Resume text<textarea id="raw" name="text" maxlength="60000" rows="18"></textarea></label>
 <p>Use a separate line for each entry. Verify imported text, especially names and numbers.</p>
+<label id="word-options" hidden>Word layout<select name="word_layout">
+<option value="fixed">Match PDF · editable text boxes</option>
+<option value="editable">Flowing text · simplified formatting</option>
+</select></label>
 <div class="actions">
 <button class="button primary" formaction="/workspace/draft" name="action" value="save">Save version</button>
 <button class="button outline" name="format" value="pdf">Export PDF</button>

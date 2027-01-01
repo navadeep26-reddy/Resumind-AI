@@ -132,7 +132,8 @@ def install(app, lock):
         kind = field('format')
         if not blocks or style not in STYLES or kind not in ('docx','pdf') or sum(len(s) for _,s in blocks)>100000:
             return "Provide document content up to 100,000 characters.",400
-        return send_file(BytesIO(render(blocks,style,kind)),as_attachment=True,
+        match = kind == "docx" and field("word_layout") != "editable"
+        return send_file(BytesIO(render(blocks,style,kind,match_pdf=match)),as_attachment=True,
                          download_name="Resumind."+kind)
     @app.post("/workspace/builder-preview")
     def builder_preview():

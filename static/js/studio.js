@@ -15,8 +15,79 @@ function show(n){
     document.querySelector('header nav strong').textContent = correcting ? 'Resume Correction' : 'Resume Builder';
   }
   document.querySelectorAll('.studio-panel').forEach(p=>p.hidden=p.id!=='studio-'+n);document.querySelectorAll('[data-studio]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.studio===n)));}document.querySelectorAll('[data-studio]').forEach(b=>b.onclick=()=>show(b.dataset.studio));
-const samples=[['Modern professional','Software Developer','Python, JavaScript, SQL','Web application','#4f46e5'],['ATS friendly','Software Engineer','Java, REST APIs, Git','Task manager','#111827'],['AI & ML','ML Engineer','Python, OpenCV, TensorFlow','Image classifier','#7c3aed'],['Student & fresher','Computer Science Student','Python, C++, HTML','Student portal','#059669'],['Management','Project Coordinator','Planning, Agile, Reporting','Process improvement','#1e3a8a'],['Creative portfolio','UI Designer','Figma, Prototyping, CSS','Mobile prototype','#be185d']];
-samples.forEach(([name,role,skills,project,color],i)=>{const card=document.createElement('article');card.className='studio-sample';card.innerHTML='<div class="studio-sheet" style="--ink:'+color+'"><h3>Alex Morgan</h3><p>'+role+'</p><p>alex@example.com</p><h4>Summary</h4><p>Focused on practical solutions and continuous learning.</p><h4>Skills</h4><p>'+skills+'</p><h4>Projects</h4><p>'+project+'</p></div><h3>'+name+'</h3><button type="button" class="button primary">Use sample</button>';card.querySelector('button').onclick=()=>{if(!confirm('Replace current edits with fictional sample content?'))return;if(free)toggle();const styles=Object.keys(designs);populate({name,style:styles[i%styles.length],text:['Alex Morgan','alex@example.com',role,'Summary','Focused on practical solutions and continuous learning.','Technical skills',skills,'Projects',project].join('\n')});show('editor');};g('studio-grid').append(card);});
+const developer = [
+ ['Personal information','Amara Okafor\nSenior Web Developer\namara.okafor@example.com | +234 803 555 0142 | Victoria Island, Lagos'],
+ ['Summary','Web developer with eight years of experience designing and building fast, accessible products for travel, fintech and e-commerce. Comfortable leading small teams, working closely with designers, and turning business goals into reliable software.'],
+ ['Experience','Senior Web Developer | Kora Travel – Lagos, Lagos | Jan 2021 – Present\n• Led a team of four developers building a booking platform used by 40,000 customers.\n• Cut page load time by 45% by reworking the image pipeline and caching.\n• Introduced code reviews and automated tests, reducing production bugs by a third.\n\nWeb Developer | Payline Africa | Mar 2017 – Dec 2020\n• Built the merchant dashboard in React and PHP, used daily by 2,000 businesses.\n• Worked with the security team to add two-factor sign-in for all accounts.'],
+ ['Education','B.Sc. Computer Science | University Of Nigeria, Nsukka | Oct 2010 – Jul 2014'],
+ ['Skills','JavaScript & React, PHP & MySQL, Accessibility, Team Leadership'],
+ ['Certifications','AWS Certified Developer – Associate | 2023\nGoogle UX Design Certificate | 2021'],
+ ['Languages','English (Expert)\nIgbo (Proficient)\nFrench (Beginner)'],
+ ['Interests','Photography, Chess, Mentoring students'],
+ ['Links','Twitter | amaracodes\nLinkedIn | amaraokafor\nWebsite | amaraokafor.dev'],
+ ['Referees','Chidi Eze\nHead of Engineering – Kora Travel\n+234 802 111 2233\nchidi.eze@example.com\nLine manager\n\nNgozi Bello\nProduct Lead – Payline Africa\n+234 805 555 6677\nngozi.bello@example.com\nFormer colleague']
+];
+const accountant = [
+ ['Personal information','Sebastian Bennett\nProfessional Accountant\n+123-456-7890 | hello@example.com | 123 Anywhere St., Any City'],
+ ['About Me','Professional accountant with a background in auditing, financial reporting and tax preparation. I help business owners understand their monthly results, identify discrepancies and plan for upcoming expenses. I work closely with operations teams to keep financial records accurate and reporting deadlines on track.'],
+ ['Education','Senior Accountant | Borcelle University | 2026–2030\nStudied financial reporting, corporate taxation and audit planning. Prepared consolidated statements and presented a year-end review of cash flow and operating expenses.\n\nSenior Accountant | Borcelle University | 2023–2026\nCompleted coursework in bookkeeping, accounting systems and business law. Worked with a team to reconcile transactions and prepare financial statements for a small business.'],
+ ['Work Experience','Senior Accountant | Salford & Co. | 2033–2035\nManaged monthly reporting and supervised account reconciliations. Reviewed budget variances with department managers and coordinated annual audits with external accountants.\n\nFinancial Accountant | Salford & Co. | 2030–2033\nPrepared journal entries and bank reconciliations for three locations. Created monthly cash flow reports and investigated billing discrepancies with the accounts payable team.'],
+ ['Skills','Auditing, Financial Accounting, Tax Planning, Reconciliation, Financial Reporting']
+];
+const manager = [
+ ['Personal information','Olivia Sanchez\nAdministrative Manager\nhello@example.com | 123-456-7890 | 123 Anywhere St., Any City'],
+ ['Summary','Detail-oriented administrative professional with over three years of experience providing comprehensive support to executive teams and office operations. Proven track record of managing complex schedules, streamlining processes, and maintaining strict confidentiality. Strong organizational skills combined with excellent communication abilities to coordinate activities and facilitate smooth workflow.'],
+ ['Work Experience','Administrative Assistant, Arrowwai Industries | Oct 2023 – Present\n• Managed executive calendars, scheduled meetings, and coordinated travel arrangements.\n• Maintained office supplies inventory and order supplies as needed, optimizing cost efficiency.\n• Assisted in organizing company events, ensuring seamless execution.\n\nOffice Coordinator, Borcelle | Jan 2022 – Sept 2023\n• Provided administrative support to a team of 20+ employees, including calendar management, expense reporting, and meeting coordination.\n• Acted as a liaison between departments, fostering effective communication and collaboration.\n• Assisted in onboarding new employees, facilitating orientation sessions and ensuring compliance with company policies.\n\nInternship, Salford & Co. Corporation | Apr 2021 – Dec 2021\n• Supported senior executives in administrative tasks, including scheduling meetings, managing correspondence, and preparing reports.\n• Assisted in the planning and execution of corporate events and client meetings, ensuring a high level of professionalism and attention to detail.'],
+ ['Education','Bachelor of Business Administration | Jan 2019 – Feb 2021\nUniversity of Business Excellence\n• Major in International Business.\n• Final CGPA: 3.90\n\nFoundation in Business Administration | Jan 2018 – Dec 2018\nBorcelle University\n• Final CGPA: 3.80'],
+ ['Key Skills','Client Acquisition, B2B Sales, Negotiation Skills, Problem-Solving, Time Management, Relationship Management, Market Analysis']
+];
+const models={timeline:developer,navy:developer,peach:developer,ledger:accountant,blue:manager};
+const samples=[
+  ['Modern professional','Software Developer','Python, JavaScript, SQL','Web application','#4f46e5'],
+  ['ATS friendly','Software Engineer','Java, REST APIs, Git','Task manager','#111827'],
+  ['AI & ML','ML Engineer','Python, OpenCV, TensorFlow','Image classifier','#7c3aed'],
+  ['Student & fresher','Computer Science Student','Python, C++, HTML','Student portal','#059669'],
+  ['Management','Project Coordinator','Planning, Agile, Reporting','Process improvement','#1e3a8a'],
+  ['Creative portfolio','UI Designer','Figma, Prototyping, CSS','Mobile prototype','#be185d'],
+  ['Timeline Sidebar','Senior Web Developer','JavaScript, React, PHP, MySQL','Booking platform','#8b1e24','Timeline Sidebar','timeline'],
+  ['Navy Sidebar','Product Designer','Figma, Research, Accessibility','Travel booking redesign','#1976d2','Navy Sidebar','navy'],
+  ['Peach Editorial','Full Stack Developer','Python, React, PostgreSQL','Community learning app','#8a3d32','Peach Editorial','peach'],
+  ['Monochrome Ledger','Professional Accountant','Auditing, Reporting, Excel','Monthly close improvement','#343a40','Monochrome Ledger','ledger'],
+  ['Blue Bands','Administrative Manager','Scheduling, Operations, CRM','Office workflow refresh','#244b62','Blue Bands','blue']
+];
+function sampleSheet(role,skills,project,color,layout){
+  const sheet=document.createElement('div');sheet.className='studio-sheet';sheet.dataset.layout=layout||'classic';sheet.style.setProperty('--ink',color);
+  const h=document.createElement('h3');h.textContent='Alex Morgan';sheet.append(h);
+  const sub=document.createElement('p');sub.textContent=role;sheet.append(sub);
+  const columns=document.createElement('div');columns.className='studio-sheet-columns';
+  const left=document.createElement('div'),right=document.createElement('div');
+  const add=(parent,title,body)=>{const head=document.createElement('h4');head.textContent=title;const text=document.createElement('p');text.textContent=body;parent.append(head,text);};
+  if(layout==='timeline'){
+    add(left,'Education','B.Sc. Computer Science');add(left,'Skills',skills);add(left,'Certifications','AWS Certified Developer');
+    add(right,'Summary','Web developer focused on useful, accessible products.');add(right,'Experience','Senior Web Developer · Built a booking platform.');add(right,'Projects',project);
+  }else if(layout==='navy'){
+    add(left,'Summary','Product designer who turns research into clear user flows.');add(left,'Experience','Product Designer · Improved a travel booking flow.');add(left,'Skills',skills);add(right,'Education','B.Des. Interaction Design');add(right,'Training','Accessibility and research');add(right,'Links','Portfolio · LinkedIn');
+  }else{
+    add(left,'Summary','Focused on clear outcomes, teamwork and practical improvements.');add(left,'Experience',role+' · '+project);add(left,'Education','Bachelor’s degree · Example University');add(right,'Skills',skills);add(right,'Highlights',project);
+  }
+  columns.append(left,right);sheet.append(columns);return sheet;
+}
+samples.forEach(([name,role,skills,project,color,styleName,layout],i)=>{
+  const card=document.createElement('article');card.className='studio-sample';
+  if(layout){
+    const thumb=document.createElement('div');
+    thumb.style.cssText='aspect-ratio:210/297;background:white;margin-bottom:12px;box-shadow:0 3px 12px #0002';
+    card.append(thumb);
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(e=>e.isIntersecting)){observer.disconnect();renderDesign(thumb,models[layout],styleName);}
+    });
+    observer.observe(thumb);
+  }else card.append(sampleSheet(role,skills,project,color,layout));
+  const title=document.createElement('h3');title.textContent=name;card.append(title);
+  const use=document.createElement('button');use.type='button';use.className='button primary';use.textContent='Use sample';card.append(use);
+  use.onclick=()=>{if(!confirm('Replace current edits with fictional sample content?'))return;if(free)toggle();const styles=Object.keys(designs);populate(layout?{name,style:styleName,rows:models[layout]}:{name,style:styleName||styles[i%styles.length],text:['Alex Morgan','alex@example.com',role,'Summary','Focused on practical solutions and continuous learning.','Education','B.Sc. in Computer Science | Example University | 2022–2026','Technical skills',skills,'Experience',role+' | Example Studio | 2023–Present','Built and improved '+project+'.','Projects',project,'Certifications','Relevant professional training'].join('\n')});show('editor');};
+  g('studio-grid').append(card);
+});
 const input = g('studio-input');
 const layout = g('studio-layout');
 const upload = g('studio-upload');

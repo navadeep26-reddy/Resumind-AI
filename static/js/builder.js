@@ -3,7 +3,7 @@ const initial=JSON.parse($('#initial').textContent);
 const incoming=JSON.parse($('#incoming').textContent);
 const sections=$('#sections'), raw=$('#raw'), design=$('#design'),paper=$('#paper');
 const defaults=['Personal information','Profile links','Summary','Education','Technical skills','Projects','Experience','Internships','Certifications','Achievements','Leadership','Languages'];
-const aliases=['Skills','Contact','Contact information','Links','Professional summary','Work experience','Personal projects','Academic projects','Certifications and awards'];
+const aliases=['Referees','Interests','About Me','Key Skills','Work History','Skills','Contact','Contact information','Links','Professional summary','Work experience','Personal projects','Academic projects','Certifications and awards'];
 let free=false;
 function parse(text){
   const result=[['Personal information','']];
@@ -68,6 +68,22 @@ printButton.onclick=async()=>{
   }catch(error){if(!signal.aborted)printStatus.textContent=error.message;}
   finally{if(!signal.aborted)printButton.disabled=false;}
 };
+let renderTimer, liveController;
+async function renderDesign(target,rows,style,signal){
+  const data=new FormData();
+  data.set('style',style);
+  for(const [name,value] of rows){data.append('section',name);data.append('content',value);}
+  try{
+    const response=await fetch('/workspace/builder-preview',{method:'POST',body:data,signal,headers:{'X-CSRF-Token':csrfToken}});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error);
+    if(signal?.aborted)return;
+    target.replaceChildren(...result.pages.map((src,i)=>{
+      const img=new Image();img.alt=style+' page '+(i+1);img.src='data:image/png;base64,'+src;
+      img.style.cssText='display:block;width:100%;height:auto';return img;
+    }));
+  }catch(e){if(!signal?.aborted)target.textContent='Preview unavailable. Please try again.';}
+}
 function draw(rows){
   resetPrint();
   const sample = !rows.some(([,content])=>content.trim());
@@ -75,21 +91,34 @@ function draw(rows){
   if (previewLabel) previewLabel.textContent = sample
     ? 'Sample preview · A4 · Start typing to see your resume'
     : 'Live preview · A4';
-  const [color,font,,center]=designs[design.value];
+  const [color,font,,center,layout='classic']=designs[design.value];
+  clearTimeout(renderTimer);
+  liveController?.abort();
+  $('#word-options').hidden=layout==='classic';
+  paper.dataset.layout=layout;
+  paper.style.padding=layout==='classic'?'':'0';
+  if(layout!=='classic'){
+    liveController=new AbortController();
+    const signal=liveController.signal;
+    renderTimer=setTimeout(()=>renderDesign(paper,rows,design.value,signal),150);
+    return;
+  }
+  paper.style.setProperty('--template-ink','#'+color);
   paper.style.fontFamily=font+',sans-serif';
   paper.replaceChildren();
-  for(const [name,content] of rows){
-    if(!content.trim())continue;
+  const sections=rows.filter(([,content])=>content.trim()).map(([name,content])=>{
     const lines=content.trim().split('\n');
     const personal=name==='Personal information';
-    const header=document.createElement('div');
-    header.textContent=personal?lines.shift():name;
-    header.style.cssText='color:#'+color+';font-size:'+(personal?'1.8em':'1.24em')+';margin:.7em 0 .3em;font-weight:bold;text-align:'+(personal&&center?'center':'left');
-    const body=document.createElement('div');
-    body.textContent=lines.join('\n');
-    paper.append(header,body);
-  }
-
+    const block=document.createElement('section');block.className='paper-section';
+    const header=document.createElement(personal?'h1':'h2');
+    header.textContent=personal?(lines.shift()||'My Resume'):name;
+    if(personal&&center)header.style.textAlign='center';
+    if(personal){const subtitle=document.createElement('p');subtitle.className='paper-subtitle';subtitle.textContent=lines.shift()||'';block.append(header,subtitle);}
+    else block.append(header);
+    if(lines.length){const body=document.createElement('p');body.className='paper-body';body.textContent=lines.join('\n');block.append(body);}
+    block.dataset.section=name.toLowerCase();return block;
+  });
+  paper.append(...sections);
 }
 function sync(){
   if(free){draw(parse(raw.value));return;}
@@ -107,7 +136,7 @@ function sync(){
 }
 function populate(data={}){
   $('#name').value=data.name||'My resume';
-  design.value=data.style||Object.keys(designs)[0];
+  design.value=Object.hasOwn(designs,data.style)?data.style:Object.keys(designs)[0];
   const rows=data.rows||(data.text?parse(data.text):[]);
   sections.replaceChildren();
   rows.forEach(([name,value])=>row(name,value));
