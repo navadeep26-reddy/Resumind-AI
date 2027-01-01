@@ -6,7 +6,7 @@
 
 **Resume analysis, ATS evaluation, document correction & career matching**
 
-Analyze. Improve. Get Hired.
+Compare a resume with a job description, review suggested edits and export a revised copy.
 
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-Web%20Application-000000?logo=flask&logoColor=white)
@@ -20,11 +20,29 @@ Analyze. Improve. Get Hired.
 
 Resumind AI is a Flask app for resume analysis, ATS checks, document correction, and job matching. It uses rule-based scoring and requires no external AI API.
 
+## Skills demonstrated
+
+Python, Flask, SQLite, OCR, PDF and DOCX processing, rule-based scoring and Docker.
+
 ## Live demo
 
 Upload a sample PDF or DOCX up to 10 MB in the [live Railway demo](https://resumind-ai-production.up.railway.app/). Try the Resume Builder and Job Matcher from the sidebar.
 
 Use sample resumes without personal information and download anything you want to keep. Guest work may disappear after a restart.
+
+## Try a review with a sample resume
+
+1. Open **Resume Analyzer** and upload a sample PDF or DOCX. Compare the extracted text with the original, especially dates and columns.
+2. Open **Job Matcher** and paste a job description. Pick one missing skill that the sample experience actually supports.
+3. Revise one bullet to show how that skill was used. Review the preview before exporting, then compare the revised document against the same job description.
+
+The score reflects this app's rules. An employer's screening system may weigh different criteria.
+
+| Goal | Start here |
+| --- | --- |
+| Keep documents on your computer | [Windows setup](#start-on-windows) and [workspace storage](#workspace) |
+| Check document rendering | [PDF and DOCX preview](#original-resume-preview-pdf-and-docx) |
+| Understand the scoring logic | [How it works](#how-it-works) and [analyzer modules](analyzer/) |
 
 ## Screenshots
 
