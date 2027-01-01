@@ -39,7 +39,7 @@ echo Checking dependencies. First run requires internet and may take a few minut
 if errorlevel 1 goto :dependency_error
 
 if /i "%~1"=="--setup" goto :setup_done
-echo Starting Resumind AI 5.2...
+echo Starting Resumind AI 5.3...
 "%VENV_PY%" launch.py
 if errorlevel 1 goto :failed
 :setup_done

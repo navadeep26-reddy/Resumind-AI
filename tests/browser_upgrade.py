@@ -60,6 +60,9 @@ with sync_playwright() as p:
             page.get_by_alt_text('Corrected page 1',exact=True).wait_for(timeout=90000)
 
         preview=page.get_by_alt_text('Corrected page 1',exact=True).get_attribute('src').split(',')[1]
+        summary = page.locator('.verification').inner_text()
+        assert summary.count('1 original · 1 resolved · 0 remaining') == 2, summary
+        assert 'Could not confirm' not in summary, summary
         if os.getenv('RESUMIND_SCREENSHOTS'):
             page.locator('.fix-grid').screenshot(path=str(Path(os.environ['RESUMIND_SCREENSHOTS'])/(name+'.png')))
         for fmt in ['PDF','DOCX']:
@@ -98,7 +101,13 @@ with sync_playwright() as p:
         page.set_viewport_size({'width':390,'height':844})
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1'),name
         page.set_viewport_size({'width':1440,'height':900})
-        print(name,'preview, undo and downloads PASS',flush=True)
+        for ext in ['pdf','docx']:
+            page.goto(base+'/')
+            page.locator('#resume').set_input_files(root/('corrected-'+name+'.'+ext))
+            page.locator('#submit').click()
+            page.get_by_text('No line edits found by the current rules.',exact=True).wait_for()
+            assert 'Python programing' not in page.locator('#recommended-edits').inner_text()
+        print(name,'preview, undo, verified downloads and reanalysis PASS',flush=True)
     page.goto(base+'/tools/dashboard')
     page.get_by_text('ATS estimate',exact=True).first.wait_for()
     page.goto(base+'/tools/matcher?source=current')

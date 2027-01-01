@@ -28,21 +28,23 @@
 <section class="card wide" id="recommended-edits">
 <div class="row"><h2>Recommended edits</h2>
 <a class="button primary" id="open-review" href="{{ url_for('tool',page='builder',tab='correction',review=correction_token) if correction_token else url_for('tool',page='builder',tab='correction') }}">Review corrections {{ icon('arrow') }}</a></div>
-<p>Open the correction studio to compare the original layout with wording and formatting suggestions, choose edits and download a clean copy.</p>
+{% set optional = recommended_edits|selectattr('optional')|list %}
+{% set recommended_edits = recommended_edits|rejectattr('optional')|list %}
+<p>Compare the original with the verified exports. Career suggestions are optional and do not count as text errors.</p>
 {% if corrected_pdf %}
 {% set total = recommended_edits|selectattr('automatic')|list|length %}
 <div class="actions">
-<button id="apply-all-pdf" type="button" class="button primary">{{ icon('download') }} Apply all &amp; download corrected PDF</button>
+<button id="apply-all-pdf" type="button" class="button primary">{{ icon('download') }} Download verified PDF</button>
 </div>
-<p id="pdf-download-status" role="status">{{ total }} automatic {{ 'edit' if total==1 else 'edits' }} included. Review any manual suggestions separately. Download before leaving this page.</p>
+<p id="pdf-download-status" role="status">{{ verified.original }} original · {{ verified.resolved }} resolved · {{ verified.remaining }} remaining. {{ total }} automatic {{ 'edit' if total==1 else 'edits' }} included. Review any manual suggestions separately. Download before leaving this page.</p>
 <script type="application/octet-stream" id="corrected-pdf-data">{{ corrected_pdf }}</script>
 {% elif fresh_pdf %}
-<p role="status">{% if not recommended_edits %}No wording changes were recommended.{% elif meta.ocr %}Scanned text needs manual review. A clean copy could not be prepared from the scanned pages.{% else %}Open Review corrections to see actionable suggestions and layout-safe editing options. Some changes may require manual editing.{% endif %}</p>
+<p role="status">{% if not recommended_edits %}No wording changes were recommended.{% elif meta.ocr %}Check the OCR suggestions in Resume Correction.{% else %}Open Review corrections to see actionable suggestions and layout-safe editing options. Some changes may require manual editing.{% endif %}</p>
 {% elif meta.kind=='pdf' %}<p>This saved report contains extracted text only. The corrected PDF is available on the original analysis page.</p>
 {% elif meta.kind=='docx' %}<p>For Word documents, use Resume Correction to edit a copy in the original format.</p>{% endif %}
 {% for e in recommended_edits[:5] %}
 <article class="studio-fix">
-{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Check in studio' }}</span> {% endif %}<strong>Line {{ e.line }} · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}</strong>
+{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if corrected_pdf and e.automatic else 'Check in studio' }}</span> {% endif %}<strong>Line {{ e.line }} · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}</strong>
 {% if e.before!=e.after %}
 <p class="studio-before"><b>Original</b> · {{ e.before }}</p>
 <p class="studio-after"><b>Suggested</b> · {{ e.after or 'Remove the repeated line if it is redundant.' }}</p>
@@ -50,10 +52,12 @@
 </article>
 {% else %}<p>No line edits found by the current rules.</p>{% endfor %}
 {% if recommended_edits|length>5 %}<details><summary>Show {{ recommended_edits|length-5 }} more</summary>
-{% for e in recommended_edits[5:] %}<article>{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Check in studio' }}</span> {% endif %}<strong>Line {{ e.line }}</strong> · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}
+{% for e in recommended_edits[5:] %}<article>{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if corrected_pdf and e.automatic else 'Check in studio' }}</span> {% endif %}<strong>Line {{ e.line }}</strong> · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}
 <p>{{ e.before }}</p>{% if e.after and e.after!=e.before %}<p class="studio-after">{{ e.after }}</p>{% endif %}</article>{% endfor %}
 </details>{% endif %}
-{% if rec.tips %}<h3>Top priorities</h3>{% for priority,title,tip in rec.tips[:3] %}<p><strong>{{ title }}</strong> · {{ tip }}</p>{% endfor %}{% endif %}
+{% if optional %}<details><summary>Optional writing suggestions ({{ optional|length }})</summary>
+{% for e in optional %}<p>Line {{ e.line }} · {{ e.notes|join(' ') }}</p>{% endfor %}</details>{% endif %}
+{% if rec.tips %}<h3>Optional career improvements</h3>{% for priority,title,tip in rec.tips[:3] %}<p><strong>{{ title }}</strong> · {{ tip }}</p>{% endfor %}{% endif %}
 </section>
 <section class="card"><h2>Score breakdown</h2><p>Expand a category to see deductions.</p>
 {% for c in a.categories %}
@@ -70,7 +74,7 @@
 {% for title,items in [('Strengths',rec.strengths),('Weaknesses',rec.weaknesses)] %}
 <section class="card"><h2>{{ title }}</h2>{% for item in items %}<p>{{ item }}</p>{% else %}<p>None identified by these checks.</p>{% endfor %}</section>
 {% endfor %}
-<section class="card"><h2>Recommendations</h2>
+<section class="card"><h2>Optional career recommendations</h2>
 {% for priority,title,tip in rec.tips %}<article><span class="chip {{ priority }}">{{ priority }}</span><strong>{{ title }}</strong><p>{{ tip }}</p></article>{% else %}<p>No outstanding checks.</p>{% endfor %}
 {% if rec.examples %}<h3>Bullet examples from your resume</h3><ul>{% for example in rec.examples %}<li>{{ example }}</li>{% endfor %}</ul>{% endif %}
 </section>

@@ -17,7 +17,7 @@ def replacement_size(value, width, height):
     return size if size >= height * .72 else 0
 
 
-def scan_words(data, replacements=None):
+def scan_words(data, replacements=None, retry_words=()):
     from tesserocr import PyTessBaseAPI, RIL, iterate_level
     rows = []
     pending = dict(replacements or {})
@@ -68,8 +68,11 @@ def scan_words(data, replacements=None):
                 size = replacement_size(value, rect.width, rect.height)
                 if not size:
                     raise ResumeError(f"Replacement for {text} is too wide. Shorten it or undo.")
+                # A slightly different baseline can separate a descender from
+                # the surrounding pixels. Keep the original word rectangle.
+                baseline = .18 if " ".join(value.split()) in retry_words else .21
                 page.draw_rect(rect, color=None, fill=(1,1,1))
-                page.insert_text((rect.x0,rect.y1-size*.21), value, fontsize=size,
+                page.insert_text((rect.x0,rect.y1-size*baseline), value, fontsize=size,
                                  color=tuple(c/255 for c in ink))
         # Never trust client-supplied coordinates.
         if pending:

@@ -1,6 +1,6 @@
 """Resumind AI local Flask application."""
 import logging
-from base64 import b64encode
+from base64 import b64encode, b64decode
 from pathlib import Path
 from threading import Lock
 
@@ -79,12 +79,19 @@ def render_review(item, *, new=False, original_pdf=None, preview_error=None, ori
             review_state.remember_original(item, original_data, original_kind)
     from analyzer.editor import recommendations
     edits = recommendations(item["text"])
-    preview = corrected = None
+    preview = corrected = verified = None
     if original_pdf is not None:
         from analyzer.visual_review import prepare_download
         try:
             with parse_lock:
                 output = prepare_download(original_pdf, edits)
+                if output:
+                    from collections import Counter
+                    from analyzer.verification import check_file, issues, compact
+                    expected = Counter(compact(e["after"]) for e in edits if e.get("automatic"))
+                    verified = check_file(output, "pdf", issues(item["text"]), expected)
+                    if verified["missing"] or verified["remaining"]:
+                        output = None
             if output:
                 corrected = b64encode(output).decode("ascii")
         except Exception:
@@ -96,7 +103,8 @@ def render_review(item, *, new=False, original_pdf=None, preview_error=None, ori
             app.logger.warning("Unable to render the original PDF preview.")
     from flask import make_response
     response = make_response(render_template("results.html", pdf=b64encode(pdf).decode("ascii"),
-        recommended_edits=edits, preview=preview, corrected_pdf=corrected, fresh_pdf=original_pdf is not None, preview_error=preview_error,
+        recommended_edits=edits, preview=preview, corrected_pdf=corrected, verified=verified,
+        fresh_pdf=original_pdf is not None, preview_error=preview_error,
         correction_token=item.get("original_token"), **item))
     response.cache_control.no_store = True
     return response
@@ -211,7 +219,7 @@ def check_resume_text():
     return response
 
 
-def correction_payload(data, kind, name):
+def correction_payload(data, kind, name, *, replace=False):
     from analyzer.visual_review import inspect, pdf_edit_eligibility
     from analyzer.editor import check_rows, recommendations
     text, meta = extract(data, kind)
@@ -267,9 +275,14 @@ def correction_payload(data, kind, name):
     for row in view["rows"]:
         if kind == "docx" and not row["editable"] and row["text"] != row["suggested"]:
             row["advice"].append("This paragraph has a link, drawing or field. Make this change in Word to preserve it.")
-    return dict(name=name, text=text, notes=notes, view=view, manual_edits=manual,
-                scan_edits=manual if meta["ocr"] else [], preview_error=preview_error,
-                priorities=review_state.make_review(text, name, meta)["rec"]["tips"][:3])
+    review = review_state.make_review(text, name, meta)
+    payload = dict(name=name, text=text, notes=notes, view=view, manual_edits=manual,
+                   scan_edits=manual if meta["ocr"] else [], preview_error=preview_error,
+                   priorities=review["rec"]["tips"][:3])
+    if replace:
+        review_state.remember(review, None, False)
+        payload["review_token"] = review_state.remember_original(review, data, kind)
+    return payload
 
 
 @app.get("/workspace/correction/current")
@@ -297,7 +310,7 @@ def correction():
     from flask import jsonify, send_file
     from io import BytesIO
     import json
-    from analyzer.visual_review import export_review
+    from analyzer.verification import verify
 
     token = request.form.get("review")
     if token:
@@ -325,28 +338,31 @@ def correction():
                 text, _ = extract(data, kind)
                 if len(text) > 60000:
                     raise ResumeError("Choose a shorter resume (60,000 characters maximum).")
-                from analyzer.scans import page_docx, scan_words
-                scans = {k:edits.pop(k) for k in list(edits) if k.startswith("scan")}
-                result = export_review(data, kind, edits, resize, json.loads(request.form.get("indent","[]")))
-                if scans:
-                    if kind == "docx":
-                        result = preview_pdf(result, kind)
-                    result = scan_words(result, scans)
+                bundle = request.form.get("verify") == "1"
                 output_kind = request.form.get("format", kind)
                 if output_kind not in {"docx", "pdf"}:
                     raise ResumeError("Invalid export format.")
-                if (kind == "pdf" or scans) and output_kind == "docx":
-                    result = page_docx(result)
-                elif kind == "docx" and not scans and output_kind == "pdf":
-                    result = preview_pdf(result, "docx")
-                if request.form.get("preview") == "1":
+                render = request.form.get("render") != "0" if bundle else output_kind == "pdf"
+                payload = verify(data, kind, text, edits, resize,
+                                 json.loads(request.form.get("indent","[]")), render)
+                if bundle:
+                    response = jsonify(payload)
+                elif payload["warning"]:
+                    raise ResumeError(payload["warning"])
+                elif request.form.get("preview") == "1":
                     if output_kind != "pdf":
                         raise ResumeError("Preview requires a PDF rendering.")
-                    from analyzer.visual_review import pdf_view
-                    return jsonify(pages=pdf_view(result)["pages"])
-                return send_file(BytesIO(result), as_attachment=True,
-                                 download_name="resume-corrected."+output_kind)
-            payload = correction_payload(data, kind, name)
+                    response = jsonify(pages=payload["pages"], reports=payload["reports"])
+                else:
+                    verification = payload["reports"][output_kind]
+                    if verification.get("error") or verification["missing"]:
+                        raise ResumeError("Open Resume Correction to review unconfirmed edits before downloading.")
+                    response = send_file(BytesIO(b64decode(payload["files"][output_kind])),
+                                         as_attachment=True, download_name="resume-corrected."+output_kind)
+                    response.headers["X-Remaining-Errors"] = str(verification["remaining"])
+                response.cache_control.no_store = True
+                return response
+            payload = correction_payload(data, kind, name, replace=not token)
         return jsonify(payload)
     except (ResumeError, ValueError) as exc:
         return {"error": str(exc)}, 400

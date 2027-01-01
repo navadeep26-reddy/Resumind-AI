@@ -39,7 +39,7 @@ function invalidate() {
   g('studio-results').replaceChildren();
 }
 input.addEventListener('input', invalidate);
-let documentReview = null;
+let documentReview = null, loadVersion = 0;
 function element(parent,tag,text,cls) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -108,7 +108,7 @@ function renderReview() {
     }
     refresh(history.length>0);
   });
-  const summary=element(layout,'p');
+  const summary=element(layout,'div',null,'verification');
   summary.setAttribute('aria-live','polite');
   const downloads=element(layout,'div',null,'actions');
   const pdfButton=control(downloads,'Download Corrected PDF',()=>download('pdf'));
@@ -133,7 +133,7 @@ function renderReview() {
   area.setAttribute('aria-label','Replacement text');
   const history=[];
   const changes=element(side,'div');
-  let copy=null;
+  let copy=null, verifiedFiles=null;
   function showPages(active){
     original.setAttribute('aria-pressed',String(!active));
     corrected.setAttribute('aria-pressed',String(active));
@@ -193,11 +193,11 @@ function renderReview() {
     rows.forEach((r,i)=>{
       const value=edits[key(i)];
       const notes=[];
-      if(value||r.text!==r.suggested)notes.push(value?'Updated wording':allowed(r)?'Suggested wording':'Check in the original file');
+      if(value||r.text!==r.suggested)notes.push(value?'Selected wording':allowed(r)?'Suggested wording':'Check in the original file');
       if(r.text!==r.suggested)notes.push(...r.categories);
       if(uncertain(r))notes.push('Review OCR · '+r.confidence+'% confidence');
-      if(small(r))notes.push((resize.has(i)?'Adjusted':'Suggested')+' font size · '+r.sizes[0]+' → 10 pt');
-      if(r.indent_target!=null)notes.push((indent.has(i)?'Aligned':'Align')+' left indent to '+r.indent_target+' pt');
+      if(small(r))notes.push((resize.has(i)?'Selected':'Suggested')+' font size · '+r.sizes[0]+' → 10 pt');
+      if(r.indent_target!=null)notes.push((indent.has(i)?'Selected':'Align')+' left indent to '+r.indent_target+' pt');
       else notes.push(...r.tips);
       if(!notes.length)return;
       count++;
@@ -209,47 +209,58 @@ function renderReview() {
         details.open=true;select.value=i;loadLine();area.focus();
       });
     });
-    const total=Object.keys(edits).length+resize.size+indent.size;
-    summary.textContent=applied?total+' changes applied · '+Object.keys(edits).length+' text and '+(resize.size+indent.size)+' formatting.':count+' items to check. Fix My Resume applies safe suggestions.';
+    verifiedFiles=null;
+    summary.textContent=count+' items to review. Fix My Resume applies safe suggestions.';
     if(!applied)return;
-    if(hasPages){
-      controller=new AbortController();
-      summary.textContent+=' Preparing preview…';
-      try{
-        const response=await request(form('pdf',true),controller.signal);
-        const payload=await response.json();
-        if(current!==generation)return;
-        copy=payload.pages;
+    controller=new AbortController();
+    summary.textContent='Verifying the exported files…';
+    try{
+      const data=reviewForm(review);
+      data.append('verify','1');
+      data.append('render',hasPages?'1':'0');
+      data.append('edits',JSON.stringify(edits));
+      data.append('resize',JSON.stringify([...resize]));
+      data.append('indent',JSON.stringify([...indent]));
+      const response=await request(data,controller.signal);
+      const payload=await response.json();
+      if(current!==generation)return;
+      summary.replaceChildren();
+      element(summary,'strong','Verification · Text errors');
+      for(const [format,report] of Object.entries(payload.reports)){
+        const label=format.toUpperCase()+(report.ocr?' (OCR)':'');
+        const counts=report.original+' original · '+(report.resolved??'unconfirmed')+' resolved · '+report.remaining+' remaining';
+        element(summary,'span',label+' — '+(report.error||counts));
+        if(report.missing.length)element(summary,'span','Could not confirm '+report.missing.length+' replacement(s). Check '+report.missing.slice(0,3).join(' / '));
+        if(report.examples.length)element(summary,'span','Still detected · '+report.examples.join(' / '));
+      }
+      if(payload.warning)element(summary,'span','Edits could not be safely applied. Downloads retain the original content. '+payload.warning);
+      copy=payload.pages;
+      if(copy.length){
         corrected.disabled=false;
         showPages(true);
-        summary.textContent=summary.textContent.replace(' Preparing preview…','');
         if(copy.length!==view.pages.length)announce('Page count changed. Review wrapping or undo before downloading.');
-      }catch(error){
-        if(current!==generation)return;
-        summary.textContent='Could not apply these changes. Undo or edit the wording.';
-        announce(error.message);return;
       }
+      verifiedFiles=payload.files;
+      pdfButton.disabled=!verifiedFiles.pdf;
+      downloads.hidden=false;
+    }catch(error){
+      if(current!==generation)return;
+      summary.textContent='Verification failed. Undo or adjust your edit.';
+      announce(error.message);
     }
-    pdfButton.disabled=!hasPages;
-    downloads.hidden=false;
   }
-  async function download(format){
-    try{
-      const response=await request(form(format));
-      const link=document.createElement('a');
-      link.href=URL.createObjectURL(await response.blob());
-      link.download='resume-corrected.'+format;
-      link.click();
-      setTimeout(()=>URL.revokeObjectURL(link.href),60000);
-    }catch(error){announce(error.message);}
+  function download(format){
+    if(!verifiedFiles?.[format])return;
+    const bytes=Uint8Array.from(atob(verifiedFiles[format]),c=>c.charCodeAt(0));
+    const type=format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([bytes],{type}));
+    link.download='resume-corrected.'+format;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
   }
   refresh(false);
 
-  function form(format,preview=false){
-    const data=reviewForm(review);data.append('edits',JSON.stringify(edits));
-    data.append('resize',JSON.stringify([...resize]));data.append('indent',JSON.stringify([...indent]));data.append('format',format);
-    if(preview)data.append('preview','1');return data;
-  }
   async function request(data,signal){
     const res=await fetch('/workspace/correction',{method:'POST',body:data,headers:{'X-CSRF-Token':csrfToken},signal});
     if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'Unable to prepare the document.');}
@@ -259,6 +270,8 @@ function renderReview() {
 const picker=g('studio-file');
 upload.onclick=()=>{picker.value='';picker.click();};
 async function loadDocument(file=null, token=null, quiet=false) {
+  const version=++loadVersion;
+  documentReview?.cancelPreview?.();layout.replaceChildren();documentReview=null;documentMode(false);g('paste-mode').hidden=false;
   check.disabled=upload.disabled=input.readOnly=g('studio-import').disabled=true;
   invalidate();announce('Reading the original resume…');
   try {
@@ -270,14 +283,22 @@ async function loadDocument(file=null, token=null, quiet=false) {
       response=await fetch('/workspace/correction/current'+(token?'?review='+encodeURIComponent(token):''),{cache:'no-store'});
     }
     const result=await response.json().catch(()=>({}));
+    if(version!==loadVersion)return;
     if(!response.ok||!result.view) throw Error(result.error||'Unable to load the original.');
+    if(file && result.review_token){
+      const url=new URL(location.href);
+      url.searchParams.set('review',result.review_token);
+      history.replaceState(history.state,'',url);
+    }
+    input.value=result.text;
     documentReview?.cancelPreview?.(); documentReview={file,result,token:result.review_token,edits:{},resize:new Set()};
     renderReview();
   } catch(error) {
+    if(version!==loadVersion)return;
     if(!quiet||token) announce(error.message);
     else status.hidden=true;
   } finally {
-    check.disabled=upload.disabled=input.readOnly=g('studio-import').disabled=false;
+    if(version===loadVersion)check.disabled=upload.disabled=input.readOnly=g('studio-import').disabled=false;
   }
 }
 picker.onchange=async()=>{
@@ -370,6 +391,7 @@ if (correctionLink && builderLink) {
     });
   }
 }
+window.addEventListener('pageshow',event=>{if(event.persisted && documentReview)location.reload();});
 if (new URLSearchParams(location.search).get('tab') === 'correction') {
   const token = new URLSearchParams(location.search).get('review');
   g('studio-input').value = token ? '' : (incoming.text || raw.value);

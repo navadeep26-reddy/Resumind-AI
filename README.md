@@ -2,7 +2,7 @@
 
 <img src="static/images/logo.svg" alt="Resumind AI logo" width="82">
 
-# Resumind AI 5.2
+# Resumind AI 5.3
 
 **Resume analysis, ATS evaluation, document correction & career matching**
 
@@ -34,9 +34,13 @@ The current sidebar focuses on these workflows. Additional workspace routes impl
 
 ### Review and correction workflow
 
-1. **Upload Resume** in Resume Analysis and open Review corrections. You can also upload directly in Resume Correction.
-2. **Check & Fix Resume** with **Fix My Resume**. Compare Original and Corrected, edit individual lines or undo. Check personal details and any changes in wrapping.
-3. **Download** the corrected PDF or DOCX. Native Word files retain editable paragraphs, tables and runs. LibreOffice rendering may differ from Microsoft Word when fonts or pagination differ.
+1. **Upload** a PDF or DOCX. A replacement upload gets a new session token even when the filename stays the same.
+2. **Analyze** the current file and open Review corrections. Career suggestions and duplicate-line review are optional.
+3. **Fix** with **Fix My Resume**. You can edit wording manually or undo. Each edit invalidates the previous export.
+4. **Verify** both formats automatically. The app reads the serialized files with the upload parser, including English OCR when needed. Each format has its own original, resolved and remaining text error counts. Related changes may count as one difference. Check unconfirmed replacements and any new issues before sending.
+5. **Download** the exact bytes checked in the browser session. The corrected preview renders the verified PDF. Native Word files retain editable paragraphs, tables and runs. LibreOffice rendering may differ from Microsoft Word when fonts or pagination differ.
+
+The analysis and correction screens share the same editing rules. The verifier tries at most three export passes, stops on repeated edits or no improvement and retains the best result. It only retries previously selected changes that can be located safely. OCR can misread a word or split a line differently. A verification warning means a manual check is needed. Layout checks and career advice are separate from text error counts. Verification does not change scoring or generate credentials.
 
 PDF text edits require usable fonts and adequate space. For image-only pages, English OCR identifies words and flags confidence below 85% for manual review. Local replacements use an approximate font over the original image on clear white backgrounds. This is a visual correction and does not securely redact underlying image content. Rotated pages, mixed image and text layers, complex backgrounds or long replacements may require editing the original. PDF and corrected scan exports to Word contain page images. They preserve appearance at the cost of text editability and may be unsuitable for ATS parsing. Check all pages before sending.
 
@@ -187,7 +191,7 @@ For the optional cross-platform browser smoke test, start the app locally (insta
     .\.venv\Scripts\python.exe -m playwright install chromium
     .\.venv\Scripts\python.exe -m tests.browser_upgrade
 
-It uses synthetic documents and verifies the PDF/DOCX correction handoff, corrected preview and download, both matching modes, builder print preview and a 390 px mobile viewport.
+It uses synthetic editable and scanned PDF/DOCX files. It checks the correction handoff, preview and download, reuploads both formats, and exercises both matching modes, builder print preview and a 390 px viewport. The verification tests also cover repeated cycles, stale tokens, unsafe edits and retries.
 
 ## Author
 

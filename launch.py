@@ -44,7 +44,7 @@ def main():
         return 1
 
     url = f"http://127.0.0.1:{args.port}"
-    print(f"Resumind AI is running at {url}", flush=True)
+    print(f"Resumind AI 5.3 is running at {url}", flush=True)
     print("Keep this window open. Press Ctrl+C to stop the server.", flush=True)
     if not args.no_browser:
         def open_site():

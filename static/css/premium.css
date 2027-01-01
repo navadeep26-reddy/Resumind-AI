@@ -122,3 +122,4 @@ button:disabled{opacity:.5;cursor:not-allowed;transform:none}
 #studio-correction .actions{display:flex;flex-wrap:wrap;gap:8px}
 #studio-correction .button{white-space:normal}
 @media(max-width:850px){.fix-grid{grid-template-columns:minmax(0,1fr)}}
+.verification{margin:16px 0;display:grid;gap:6px;overflow-wrap:anywhere}.verification strong{font-size:1.05rem}
