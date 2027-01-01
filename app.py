@@ -247,10 +247,20 @@ def correction_payload(data, kind, name):
     if meta["columns"] or meta["tables"]:
         notes.append("Possible columns or tables. Verify the reading order in the original document.")
     if meta["ocr"]:
-        notes.append("Check names, numbers and spelling after OCR.")
+        notes.append("Some text was recovered using OCR. Check names, numbers and spelling against the original.")
+        if len("".join(r["text"] for r in view["rows"]).strip()) < len(text.strip()) / 4:
+            notes.insert(0, "Most of this resume is stored as images or vector outlines, not editable text. Automatic text replacement would damage its design. Use the original editable source to apply OCR suggestions; the original preview and download are still available.")
+            view["image_based"] = True
     # Include report-level suggestions that could not be matched to visible rows.
     row_text = {r["text"].strip() for r in view["rows"]}
-    manual = [e for e in recommendations(text) if e["before"].strip() not in row_text]
+    # Wrapped DOCX paragraphs and PDF extraction order often differ. Do not
+    # duplicate edits already shown in the actual original document.
+    manual = [e for e in recommendations(text) if e["before"].strip()
+              and not any(e["before"].strip() in line for line in row_text)
+              and e["before"] != e["after"]] if meta["ocr"] else []
+    for row in view["rows"]:
+        if kind == "docx" and not row["editable"] and row["text"] != row["suggested"]:
+            row["advice"].append("This paragraph has a link, drawing or field. Make this change in Word to preserve it.")
     return dict(name=name, text=text, notes=notes, view=view, manual_edits=manual,
                 scan_edits=manual if meta["ocr"] else [], preview_error=preview_error,
                 priorities=review_state.make_review(text, name, meta)["rec"]["tips"][:3])
@@ -309,7 +319,7 @@ def correction():
                 text, _ = extract(data, kind)
                 if len(text) > 60000:
                     raise ResumeError("Choose a shorter resume (60,000 characters maximum).")
-                result = export_review(data, kind, edits, resize)
+                result = export_review(data, kind, edits, resize, json.loads(request.form.get("indent","[]")))
                 output_kind = request.form.get("format", kind)
                 if output_kind not in {kind, "pdf"}:
                     raise ResumeError("Invalid export format.")

@@ -31,16 +31,41 @@ with sync_playwright() as p:
         assert 'tab=correction' in page.url
         assert page.locator('#studio-input').is_hidden()
         assert page.get_by_text('Python programming',exact=True).count() >= 1
-        page.get_by_role('button',name='Select all eligible').click()
-        page.get_by_role('button',name='Preview corrected copy').click()
+        card=page.locator('.review-card').filter(has_text='Python programming').first
+        card.get_by_role('button',name='Accept',exact=True).click()
+        page.get_by_text('Corrected preview updated.',exact=False).wait_for(timeout=60000)
+        card.get_by_role('button',name='Reject',exact=True).click()
+        assert card.get_by_text('Rejected',exact=True).count() == 1
+        assert page.get_by_role('button',name='Apply All',exact=True).is_disabled()
+        page.get_by_text('No edits accepted — identical to the original.',exact=True).wait_for()
+        card.get_by_role('button',name='Undo',exact=True).click()
+        page.get_by_role('button',name='Apply All',exact=True).click()
+        page.get_by_text('Corrected preview updated.',exact=False).wait_for(timeout=60000)
         page.get_by_alt_text('Corrected page 1',exact=True).wait_for(timeout=60000)
         with page.expect_download(timeout=60000) as download:
-            page.get_by_role('button',name='Apply all & download PDF',exact=True).click()
+            page.get_by_role('button',name='Download PDF',exact=True).click()
         f=root/('corrected-'+name+'.pdf')
         download.value.save_as(str(f))
         with pymupdf.open(str(f)) as doc:
             assert 'Python programming' in ''.join(x.get_text() for x in doc)
-        print(name,'original page, correction handoff, preview and clean download PASS',flush=True)
+        if name.endswith('.docx'):
+            from docx import Document
+            with page.expect_download(timeout=60000) as word:
+                page.get_by_role('button',name='Download DOCX',exact=True).click()
+            word.value.save_as(str(root/'corrected.docx'))
+            page.get_by_text('Make your own wording correction',exact=True).click()
+            page.locator('.review-manual select').select_option(label='Python programing')
+            page.get_by_label('Your corrected wording').fill('Python programming skills')
+            page.get_by_role('button',name='Accept custom correction').click()
+            page.get_by_text('Corrected preview updated.',exact=False).wait_for(timeout=60000)
+            with page.expect_download(timeout=60000) as custom:
+                page.get_by_role('button',name='Download DOCX',exact=True).click()
+            custom.value.save_as(str(root/'custom.docx'))
+            assert Document(root/'custom.docx').paragraphs[1].text=='Python programming skills'
+            output=Document(root/'corrected.docx')
+            assert output.paragraphs[1].text=='Python programming'
+            assert output.paragraphs[1].runs[0].bold
+        print(name,'original page, accept/reject/undo, live preview and clean download PASS',flush=True)
     page.goto(base+'/tools/dashboard')
     page.get_by_text('ATS estimate',exact=True).first.wait_for()
     page.goto(base+'/tools/matcher?source=current')

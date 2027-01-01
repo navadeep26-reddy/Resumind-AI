@@ -6,6 +6,7 @@ from zipfile import ZipFile
 from difflib import SequenceMatcher
 
 from docx import Document
+from docx.oxml.ns import qn
 from docx.text.run import Run
 from docx.shared import Pt
 from docx.text.paragraph import Paragraph
@@ -65,7 +66,7 @@ def word_view(data):
     def pts(value, default):
         return round(value.pt,1) if value is not None else default
     rows = []
-    def paragraph(p):
+    def paragraph(p, in_table=False):
         if len(rows) >= 3000:
             raise ResumeError("Too many paragraphs for visual review.")
         fmt = p.paragraph_format
@@ -95,7 +96,8 @@ def word_view(data):
         row = dict(text="".join(s["text"] for s in runs),runs=runs,align=align,
             sizes=sorted({s["size"] for s in runs if s["size"]}),left=pts(indent,0),
             after=pts(fmt.space_after,5),tips=[],style=p.style.name,
-            editable=not bool(p._p.xpath(".//w:tab | .//w:br | .//w:fldChar | .//w:drawing")))
+            plain=not in_table and not bool(p._p.xpath(".//w:numPr | .//w:tab | .//w:drawing | .//w:fldChar")) and not p.style.name.lower().startswith(("heading","list","title")),
+            editable=not bool(p._p.xpath(".//w:fldChar | .//w:drawing | .//w:instrText | .//w:hyperlink")))
         rows.append(row)
         return len(rows)-1
 
@@ -104,15 +106,17 @@ def word_view(data):
         if isinstance(item,Paragraph):
             blocks.append(paragraph(item))
         elif isinstance(item,Table):
-            blocks.append([[[paragraph(p) for p in cell.paragraphs] for cell in row.cells]
+            blocks.append([[[paragraph(p, True) for p in cell.paragraphs] for cell in row.cells]
                            for row in item.rows])
-    positions = Counter((r["style"],r["align"],r["left"]) for r in rows if r["text"].strip())
+    positions = Counter((r["style"],r["align"],r["left"]) for r in rows if r["text"].strip() and r["plain"])
     for row in rows:
         key = (row["style"],row["align"],row["left"])
-        if row["text"].strip() and positions[key] == 1:
+        if row["text"].strip() and row["plain"] and positions[key] == 1:
             for (style,align,left),count in positions.most_common(8):
                 if style == row["style"] and count >= 3:
                     row["tips"].append(f"Alignment · {row['align']}, {row['left']} pt indent. Other {style} paragraphs use {align}, {left} pt. Check consistency.")
+                    if align==row["align"]=="left" and 4 <= abs(left-row["left"]) <= 14 and row["editable"]:
+                        row["indent_target"] = left
                     break
     return dict(kind="docx",rows=rows,blocks=blocks,width=pts(section.page_width,612),height=pts(section.page_height,792),
         padding=[pts(getattr(section,k+"_margin"),54) for k in ("top","right","bottom","left")])
@@ -193,7 +197,7 @@ def _plan_line(page, line, value, spans_on_page, fonts):
             any(ch in value for ch in "\r\n\x00")):
         raise ResumeError(f"Cannot safely edit this line on page {page.number+1}.")
     strips, writes = [], []
-    for span,new in zip(line["spans"],_split_edits(line["spans"],value)):
+    for i,(span,new) in enumerate(zip(line["spans"],_split_edits(line["spans"],value))):
         if new == span["text"]:
             continue
         rect = pdf.Rect(span["bbox"])
@@ -209,7 +213,25 @@ def _plan_line(page, line, value, spans_on_page, fonts):
             continue
         font, alias, buf = _font_for(page,span,new,fonts)
         width = font.text_length(new,fontsize=size)
-        scale = min(1, (rect.x1-origin.x)/max(.01,width))
+        # A trailing span may grow into genuinely empty space on its own baseline.
+        # Never cross the next text block, original page margin or a drawing edge.
+        limit = rect.x1
+        if i == len(line["spans"])-1 and not page.rotation:
+            limit = max(limit, min(rect.x1 + 48, page.rect.width - 36))
+            for other in spans_on_page:
+                if other is span or not other["text"].strip():
+                    continue
+                bounds = pdf.Rect(other["bbox"])
+                if bounds.x0 >= rect.x1 and bounds.y0 < rect.y1 and bounds.y1 > rect.y0:
+                    limit = min(limit, bounds.x0 - 2)
+            for drawing in page.get_drawings():
+                bounds = drawing["rect"]
+                if bounds.y0 < rect.y1 and bounds.y1 > rect.y0:
+                    for edge in (bounds.x0, bounds.x1):
+                        if edge >= rect.x1:
+                            limit = min(limit, edge - 2)
+            limit = max(limit, rect.x1)
+        scale = min(1, (limit-origin.x)/max(.01,width))
         if scale < .8:
             raise ResumeError(f"Correction would overflow page {page.number+1} near “{new[:35]}”. Deselect it or edit the Word original.")
         writes.append((origin,new,alias,buf,size,scale,pdf.sRGB_to_pdf(span["color"])))
@@ -302,7 +324,7 @@ def correct_pdf(data, edits, *, skipped=None):
         return doc.tobytes(garbage=4,deflate=True)
 
 
-def export_review(data,kind,edits,resize):
+def export_review(data,kind,edits,resize,indent=None):
     if not isinstance(edits,dict) or len(edits)>1000:
         raise ResumeError("Invalid selection.")
     if kind=="pdf":
@@ -316,6 +338,14 @@ def export_review(data,kind,edits,resize):
             paragraphs.extend(p for row in item.rows for cell in row.cells for p in cell.paragraphs)
     if not isinstance(resize,list) or len(resize)>1000:
         raise ResumeError("Invalid font selection.")
+    if indent is not None:
+        if not isinstance(indent,list) or len(indent)>1000:
+            raise ResumeError("Invalid indentation selection.")
+        rows = word_view(data)["rows"] if indent else []
+        for index in indent:
+            if type(index) is not int or not 0 <= index < len(rows) or "indent_target" not in rows[index]:
+                raise ResumeError("This paragraph has no safe indentation suggestion.")
+            paragraphs[index].paragraph_format.left_indent = Pt(rows[index]["indent_target"])
     for index in resize:
         if type(index) is not int or not 0 <= index < len(paragraphs):
             raise ResumeError("Unknown paragraph.")
@@ -329,28 +359,29 @@ def export_review(data,kind,edits,resize):
         if not key.isdigit() or int(key)>=len(paragraphs):
             raise ResumeError("Unknown paragraph.")
         p = paragraphs[int(key)]
-        nodes = p._p.xpath(".//w:t")
-        original = "".join(n.text or "" for n in nodes)
-        if original == value:
-            continue
-        if not original or len(original)>5000 or len(value)>5000 or p._p.xpath(".//w:tab | .//w:br | .//w:fldChar | .//w:drawing"):
-            raise ResumeError("This selection contains complex Word fields. Deselect it and edit it in Word.")
-        spans = []
-        start = 0
-        for node in nodes:
-            end = start+len(node.text or "")
-            spans.append((start,end,node))
-            start = end
-        for op,a,b,c,d in reversed(SequenceMatcher(None,original,value).get_opcodes()):
-            if op=="equal":
+        if len(value)>5000 or p._p.xpath(".//w:fldChar | .//w:drawing | .//w:instrText | .//w:hyperlink"):
+            raise ResumeError("This paragraph contains complex Word fields or links. Edit it in Word.")
+        # Keep tabs, breaks, run properties and paragraph formatting intact.
+        import re
+        segments = [[]]
+        separators = []
+        for node in p._p.xpath(".//w:r/w:t | .//w:r/w:tab | .//w:r/w:br | .//w:r/w:cr"):
+            if node.tag == qn("w:t"):
+                segments[-1].append(node)
+            else:
+                separators.append("\t" if node.tag == qn("w:tab") else "\n")
+                segments.append([])
+        parts = re.split(r"([\t\n])", value)
+        if parts[1::2] != separators:
+            raise ResumeError("Keep the original Word tabs and line breaks.")
+        for nodes, replacement in zip(segments, parts[::2]):
+            original = "".join(n.text or "" for n in nodes)
+            if original == replacement:
                 continue
-            for lo,hi,node in spans:
-                insert_here = lo <= a < hi or (a == len(original) and node is nodes[-1])
-                if not insert_here and (hi <= a or lo >= b):
-                    continue
-                text = node.text or ""
-                replacement = value[c:d] if insert_here else ""
-                node.text = text[:max(0,a-lo)]+replacement+text[max(0,b-lo):]
+            if not nodes or len(original)>5000:
+                raise ResumeError("Cannot safely insert into an empty Word segment.")
+            for node, new in zip(nodes, _split_edits([{"text":n.text or ""} for n in nodes], replacement)):
+                node.text = new
                 node.set("{http://www.w3.org/XML/1998/namespace}space","preserve")
     result = BytesIO()
     with ZipFile(BytesIO(data)) as src, ZipFile(result,"w") as dst:

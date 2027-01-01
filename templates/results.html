@@ -37,12 +37,12 @@
 <p id="pdf-download-status" role="status">{{ total }} automatic {{ 'edit' if total==1 else 'edits' }} included. Review any manual suggestions separately. Download before leaving this page.</p>
 <script type="application/octet-stream" id="corrected-pdf-data">{{ corrected_pdf }}</script>
 {% elif fresh_pdf %}
-<p role="status">{% if not recommended_edits %}No wording changes were recommended.{% elif meta.ocr %}Scanned text needs manual review. A clean copy could not be prepared from the scanned pages.{% else %}No automatic edits could be applied while preserving this PDF’s layout. Review the suggestions below.{% endif %}</p>
+<p role="status">{% if not recommended_edits %}No wording changes were recommended.{% elif meta.ocr %}Scanned text needs manual review. A clean copy could not be prepared from the scanned pages.{% else %}Open Review corrections to see actionable suggestions and layout-safe editing options. Some changes may require manual editing.{% endif %}</p>
 {% elif meta.kind=='pdf' %}<p>This saved report contains extracted text only. The corrected PDF is available on the original analysis page.</p>
 {% elif meta.kind=='docx' %}<p>For Word documents, use Resume Correction to edit a copy in the original format.</p>{% endif %}
 {% for e in recommended_edits[:5] %}
 <article class="studio-fix">
-{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Manual review' }}</span> {% endif %}<strong>Line {{ e.line }} · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}</strong>
+{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Check in studio' }}</span> {% endif %}<strong>Line {{ e.line }} · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}</strong>
 {% if e.before!=e.after %}
 <p class="studio-before"><b>Original</b> · {{ e.before }}</p>
 <p class="studio-after"><b>Suggested</b> · {{ e.after or 'Remove the repeated line if it is redundant.' }}</p>
@@ -50,7 +50,7 @@
 </article>
 {% else %}<p>No line edits found by the current rules.</p>{% endfor %}
 {% if recommended_edits|length>5 %}<details><summary>Show {{ recommended_edits|length-5 }} more</summary>
-{% for e in recommended_edits[5:] %}<article>{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Manual review' }}</span> {% endif %}<strong>Line {{ e.line }}</strong> · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}
+{% for e in recommended_edits[5:] %}<article>{% if fresh_pdf %}<span class="chip">{{ 'Included in PDF' if e.automatic else 'Check in studio' }}</span> {% endif %}<strong>Line {{ e.line }}</strong> · {{ e.notes|join(' ')|replace('Accept to remove it.', 'Check whether it should be removed.') }}
 <p>{{ e.before }}</p>{% if e.after and e.after!=e.before %}<p class="studio-after">{{ e.after }}</p>{% endif %}</article>{% endfor %}
 </details>{% endif %}
 {% if rec.tips %}<h3>Top priorities</h3>{% for priority,title,tip in rec.tips[:3] %}<p><strong>{{ title }}</strong> · {{ tip }}</p>{% endfor %}{% endif %}

@@ -1,12 +1,18 @@
+"""Conservative, deterministic resume copy editing. Never manufacture credentials."""
 import re
-from .scoring import ACTION,METRIC
+from .scoring import ACTION, METRIC
 
-SPELLINGS = {"managment":"management","experiance":"experience","responsibile":"responsible",
-             "developement":"development","recieved":"received","sucessfully":"successfully",
-             "implimented":"implemented","proffesional":"professional","teh":"the",
-             "acheived":"achieved","enviroment":"environment","programing":"programming",
-             "occured":"occurred","seperate":"separate","knowlege":"knowledge"}
+SPELLINGS = dict(zip(
+    "managment experiance responsibile developement recieved sucessfully implimented proffesional teh acheived enviroment programing occured seperate knowlege accomodate acheivement acheivements communcation comunication maintanance maintainance responsibilites responsiblities efficency effecient collabration colloboration collabrated intership interships technolgy technolgies algoritm alogrithm datbase databse framwork framworks sucessfull succesfully sucessful avaliable availabe consistant orgnization orgnisation presenation perfomance performace analysys analyis".split(),
+    "management experience responsible development received successfully implemented professional the achieved environment programming occurred separate knowledge accommodate achievement achievements communication communication maintenance maintenance responsibilities responsibilities efficiency efficient collaboration collaboration collaborated internship internships technology technologies algorithm algorithm database database framework frameworks successful successfully successful available available consistent organization organisation presentation performance performance analysis analysis".split()))
+TECH = {"javascript":"JavaScript", "typescript":"TypeScript", "github":"GitHub",
+        "postgresql":"PostgreSQL", "mongodb":"MongoDB", "pytorch":"PyTorch",
+        "tensorflow":"TensorFlow", "opencv":"OpenCV", "mysql":"MySQL",
+        "html":"HTML", "css":"CSS", "sql":"SQL", "apis":"APIs"}
+# Leave contact information, links and handles intact.
+PROTECTED = re.compile(r"(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+|(?<!\w)@[\w.-]+", re.I)
 WEAK = re.compile(r"^(?:worked on|helped with|responsible for|involved in|did|assisted with)\b",re.I)
+MANUAL_OUTCOME = "Consider adding an outcome or scale if you can verify it."
 
 
 def review(text, *, seen=None):
@@ -15,48 +21,64 @@ def review(text, *, seen=None):
     items = []
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         key = " ".join(line.lower().split())
-        notes = []
+        notes, categories = [], []
         after = line
-        if len(key.split())>=3 and key in seen:
+        if len(key.split()) >= 3 and key in seen:
             notes.append("Duplicate line. Check whether it should be removed.")
             after = ""
         else:
             seen.add(key)
-            for typo,word in SPELLINGS.items():
-                after = re.sub(r"\b"+typo+r"\b",word,after,flags=re.I)
-            if after != line:
-                notes.append("Check spelling.")
-            fixed = re.sub(r"\b(\w+)(?:\s+\1\b)+",r"\1",after,flags=re.I)
-            if fixed != after:
-                notes.append("Repeated word.")
-            after = re.sub(r"\bI has\b","I have",fixed,flags=re.I)
-            after = re.sub(r"\ban (?=[bcdfgjklmnpqrstvwxz]\w{2,}\b)","a ",after,flags=re.I)
-            after = re.sub(r"\b([2-9]|\d{2,}) (year|month|week|project|client|user|team|report)\b",r"\1 \2s",after,flags=re.I)
-            after = re.sub(r"\b(a|A) (?=(?:API|engineer|intern|analyst|application|opportunity|organization|interface)\b)",r"\1n ",after)
-            after = re.sub(r"\bI is\b","I am",after,flags=re.I)
-            after = re.sub(r"\b(we|they|you) has\b",r"\1 have",after,flags=re.I)
-            after = re.sub(r"\b(we|they|you) is\b",r"\1 are",after,flags=re.I)
-            after = re.sub(r"\b(he|she|it) have\b",r"\1 has",after,flags=re.I)
-            after = re.sub(r"\b(he|she|it) are\b",r"\1 is",after,flags=re.I)
-            if after!=fixed:
-                notes.append("Check agreement or article.")
-            spaced = re.sub(r"[ \t]+([,;])",r"\1",after)
-            if spaced != after:
-                notes.append("Remove extra space before punctuation.")
-                after = spaced
+            protected = []
+            def mask(match):
+                protected.append(match[0])
+                return "\ue000"+str(len(protected)-1)+"\ue001"
+            after = PROTECTED.sub(mask, line)
+            def change(value, category, note):
+                nonlocal after
+                if value != after:
+                    after = value
+                    if category not in categories:
+                        categories.append(category)
+                    notes.append(note)
+            def spelling(m):
+                original = m[0]
+                word = SPELLINGS[original.lower()]
+                return word.upper() if original.isupper() else word.capitalize() if original[0].isupper() else word
+            change(re.sub(r"\b(?:"+"|".join(SPELLINGS)+r")\b",spelling,after,flags=re.I),
+                   "Spelling","Correct misspelled words.")
+            change(re.sub(r"\b(?:"+"|".join(TECH)+r")\b",lambda m:TECH[m[0].lower()],after,flags=re.I),
+                   "Professional wording","Use conventional spelling and capitalization for technical terms.")
+            fixed = re.sub(r"\b(\w+)(?: +\1\b)+",r"\1",after,flags=re.I)
+            change(fixed,"Grammar","Remove a repeated word.")
+            fixed = after
+            for pattern,replacement in [
+                (r"\bI has\b","I have"),(r"\bI is\b","I am"),
+                (r"\b(We|They|You|we|they|you) has\b",r"\1 have"),(r"\b(We|They|You|we|they|you) is\b",r"\1 are"),
+                (r"\b(He|She|It|he|she|it) have\b",r"\1 has"),(r"\b(He|She|It|he|she|it) are\b",r"\1 is"),
+                (r"\b([2-9]|\d{2,}) (year|month|week|project|client|user|team|report)\b",r"\1 \2s"),
+                (r"\b(a|A) (?=(?:API|engineer|intern|analyst|application|opportunity|organization|interface)\b)",r"\1n "),
+                (r"\ban (?=(?:developer|project|team|system|software|database|website|program|university)\b)","a "),
+                (r"\b(?:a|an) bachelors degree\b","a bachelor's degree"),
+                (r"\b(?:a|an) masters degree\b","a master's degree"),
+            ]:
+                fixed = re.sub(pattern,replacement,fixed)
+            change(fixed,"Grammar","Fix agreement, plural forms or articles.")
+            change(re.sub(r" +([,;])",r"\1",after),"Formatting","Remove extra spaces before punctuation.")
             prefix = re.match(r"^[\s•*-]*",after).group()
             body = after[len(prefix):]
-            if WEAK.search(body):
-                notes.append("Weak opening. Specify your contribution without overstating ownership.")
             rewritten = re.sub(r"^(?:I )?(?:worked on|helped with|assisted with|was involved in) ","Contributed to ",body,flags=re.I)
             rewritten = re.sub(r"^I (?="+ACTION+")","",rewritten,flags=re.I)
-            rewritten = re.sub(r"\bin order to\b","to",rewritten,flags=re.I)
+            for phrase, replacement in [("in order to","to"),("with the help of","using"),("a total of",""),("make use of","use")]:
+                rewritten = re.sub(r"\b"+phrase+r"\b"+(" ?" if not replacement else ""),replacement,rewritten,flags=re.I)
             if rewritten != body:
-                after = prefix+rewritten[:1].upper()+rewritten[1:]
-                notes.append("Tighter action wording.")
+                change(prefix+rewritten[:1].upper()+rewritten[1:],"Professional wording","Make the wording more concise without changing your contribution.")
+            elif WEAK.search(body):
+                notes.append("Describe your specific contribution using facts you can confirm.")
             if re.search(ACTION,body,re.I) and not re.search(METRIC,body,re.I):
-                notes.append("Consider adding an outcome or scale if you can verify it.")
-        items.append(dict(before=line,after=after,notes=notes))
+                notes.append(MANUAL_OUTCOME)
+            for i,value in enumerate(protected):
+                after = after.replace("\ue000"+str(i)+"\ue001",value)
+        items.append(dict(before=line,after=after,notes=notes,categories=categories))
     return items
 
 
@@ -68,10 +90,9 @@ def recommendations(text):
 
 
 def check_rows(rows):
-    # Document rows can span multiple lines. Preserve their order and formatting.
     seen = set()
     for row in rows:
         items = review(row["text"], seen=seen)
-        row["advice"] = [note.replace("Accept to remove it.", "Verify before removing it.")
-                         for item in items for note in item["notes"]]
+        row["advice"] = list(dict.fromkeys(note for item in items for note in item["notes"] if note != MANUAL_OUTCOME))
+        row["categories"] = list(dict.fromkeys(cat for item in items for cat in item["categories"]))
         row["suggested"] = "\n".join(item["after"] or item["before"] for item in items)

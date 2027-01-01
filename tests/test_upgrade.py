@@ -1,4 +1,4 @@
-"""Regression coverage for the Resumind 5.0 workflows."""
+"""Regression coverage for the Resumind 5.1 workflows."""
 import re
 import unittest
 from io import BytesIO
@@ -83,6 +83,62 @@ class Upgrade(unittest.TestCase):
         second=self.analyze(data,"second.pdf")
         self.assertNotEqual(second,token)
         self.assertEqual(self.current(token).status_code,404)
+
+    def test_v51_conservative_corrections(self):
+        from analyzer.editor import review
+        line = "Worked on 3 project with the help of javascript and SQL."
+        edit = review(line)[0]
+        self.assertEqual(edit["after"], "Contributed to 3 projects using JavaScript and SQL.")
+        self.assertIn("Grammar", edit["categories"])
+        self.assertIn("Professional wording", edit["categories"])
+        self.assertEqual(review("Completed an MBA.")[0]["after"], "Completed an MBA.")
+        self.assertEqual(review("https://example.com/programing")[0]["after"], "https://example.com/programing")
+        self.assertEqual(review("Developed a project.")[0]["after"], "Developed a project.")
+
+    def test_v51_word_tabs_breaks_and_style(self):
+        from analyzer.visual_review import inspect, export_review
+        from analyzer.editor import check_rows
+        doc = Document()
+        para = doc.add_paragraph()
+        para.add_run("Python programing").bold = True
+        para.add_run("\tJavascript")
+        para.add_run().add_break()
+        para.add_run("3 project").font.size = Pt(9)
+        buf = BytesIO(); doc.save(buf)
+        rows = inspect(buf.getvalue(),"docx")["rows"]
+        check_rows(rows)
+        self.assertTrue(rows[0]["editable"])
+        self.assertEqual(rows[0]["suggested"], "Python programming\tJavaScript\n3 projects")
+        result=Document(BytesIO(export_review(buf.getvalue(),"docx",{"0":rows[0]["suggested"]},[0])))
+        self.assertEqual(result.paragraphs[0].text,rows[0]["suggested"])
+        self.assertTrue(result.paragraphs[0].runs[0].bold)
+        self.assertEqual(result.paragraphs[0].runs[-1].font.size.pt,10)
+
+    def test_v51_alignment_preserves_paragraph_style(self):
+        from analyzer.visual_review import inspect, export_review
+        doc=Document()
+        for text in ("First project", "Second project", "Third project", "Fourth project"):
+            doc.add_paragraph(text)
+        doc.paragraphs[3].paragraph_format.left_indent=Pt(8)
+        buf=BytesIO();doc.save(buf)
+        data=buf.getvalue()
+        rows=inspect(data,"docx")["rows"]
+        self.assertEqual(rows[3]["indent_target"],0)
+        output=Document(BytesIO(export_review(data,"docx",{},[],[3])))
+        self.assertEqual(output.paragraphs[3].paragraph_format.left_indent.pt,0)
+        self.assertEqual(output.paragraphs[3].text,"Fourth project")
+
+    def test_v51_pdf_expansion_in_safe_space(self):
+        from analyzer.visual_review import correct_pdf
+        with pymupdf.open() as doc:
+            page=doc.new_page()
+            page.insert_text((42,60),"Worked on Python")
+            page.insert_text((400,60),"2024")
+            data=doc.tobytes()
+        out=correct_pdf(data,{"0":"Contributed to Python"})
+        with pymupdf.open(stream=out,filetype="pdf") as doc:
+            self.assertIn("Contributed to Python",doc[0].get_text())
+            self.assertIn("2024",doc[0].get_text())
 
     def test_original_expires(self):
         token=self.analyze(pdf_sample(),"original.pdf")

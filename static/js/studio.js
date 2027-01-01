@@ -63,7 +63,7 @@ function showPriorities(parent, priorities) {
   }
 }
 function documentMode(active) {
-  input.closest('label').hidden = apply.hidden = g('studio-import').hidden = active;
+  input.closest('label').hidden = apply.hidden = g('studio-import').hidden = check.hidden = active;
   const note = g('text-mode-note');
   if (note) note.hidden = active;
   out.hidden = active;
@@ -77,185 +77,264 @@ function reviewForm(review) {
 function renderReview() {
   const review = documentReview;
   const {result,edits,resize} = review;
-  const view = result.view;
-  const isPDF = view.kind === 'pdf';
-  const hasPages = !!view.pages?.length;
+  review.rejected ||= new Set();
+  review.indent ||= new Set();
+  const indent=review.indent;
+  const rejected = review.rejected, view=result.view, isPDF=view.kind==='pdf';
+  const hasPages=!!view.pages?.length;
+  // Discard stale responses when a different document or review is opened.
+  review.cancelPreview?.();
+  let timer, controller, generation=0, busy=false, filtered='All';
+  review.cancelPreview=()=>{clearTimeout(timer);controller?.abort();generation++;};
   documentMode(true);
-  layout.replaceChildren();
-  layout.removeAttribute('role');
-  element(layout,'h3',result.name || review.file?.name || 'Current resume');
-  element(layout,'p',isPDF
-    ? 'Original PDF pages — wording edits are applied only where the original layout can be preserved.'
-    : 'Original Word document rendered as PDF using LibreOffice. The corrected DOCX retains the original file structure; edits may change line wrapping.');
-  if (result.preview_error) element(layout,'p',result.preview_error,'error');
-  const bar = element(layout,'div',null,'actions review-actions');
-  const selection = element(layout,'p','No changes selected','selection-status');
-  let busy = false;
-  function updateSelection() {
-    selection.textContent = Object.keys(edits).length+' wording edits · '+resize.size+' font adjustments selected';
-    save.disabled = busy || (!Object.keys(edits).length && !resize.size);
-    if (savePDF) savePDF.disabled = save.disabled;
-    if (compare) compare.disabled = save.disabled;
-    if (applyAll) applyAll.disabled = busy || !eligible.length;
-  }
-  async function exportFile(format, all=false, preview=false) {
-    if (busy) return;
-    if (all) eligible.forEach(box=>{if(!box.checked) box.click();});
-    if (!Object.keys(edits).length && !resize.size) return announce('Select an eligible correction first.');
-    busy = true; updateSelection();
-    announce(preview?'Rendering corrected document…':'Preparing clean corrected '+format.toUpperCase()+'…');
-    try {
-      const data = reviewForm(review);
-      data.append('edits',JSON.stringify(edits));
-      data.append('resize',JSON.stringify([...resize]));
-      data.append('format',format);
-      if(preview) data.append('preview','1');
-      const response = await fetch('/workspace/correction',{method:'POST',body:data,headers:{'X-CSRF-Token':csrfToken}});
-      if (!response.ok) {
-        const err = await response.json().catch(()=>({}));
-        throw Error(err.error || 'Unable to prepare a corrected copy. Try fewer edits.');
-      }
-      if (preview) {
-        const result = await response.json();
-        correctedPages.replaceChildren();
-        result.pages.forEach((src,i)=>{
-          const image = element(correctedPages,'img');
-          image.src='data:image/png;base64,'+src;
-          image.alt='Corrected page '+(i+1);
-        });
-        comparison.hidden=false;
-        comparison.scrollIntoView({block:'start'});
-        announce('Corrected preview generated. Check that the layout is still correct.');
-      } else {
-        const href = URL.createObjectURL(await response.blob());
-        const a = element(bar,'a'); a.href=href; a.download='resume-corrected.'+format;
-        a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(href),60000);
-        announce('Corrected '+format.toUpperCase()+' download started.');
-      }
-    } catch (error) { announce(error.message); }
-    finally { busy=false; updateSelection(); }
-  }
-  const eligible = [];
-  const save = control(bar,isPDF?'Download selected PDF':'Download selected DOCX',()=>exportFile(view.kind));
-  const savePDF = !isPDF && hasPages ? control(bar,'Download selected PDF',()=>exportFile('pdf')) : null;
-  const applyAll = control(bar,'Apply all & download '+(hasPages?'PDF':'DOCX'),()=>exportFile(hasPages?'pdf':view.kind,true));
-  applyAll.className = 'button primary'; bar.prepend(applyAll);
-  const compare = hasPages ? control(bar,'Preview corrected copy',()=>exportFile('pdf',false,true)) : null;
-  control(bar,'Find roles',()=>{
-    const form = element(document.body,'form');
-    form.method='post'; form.action='/tools/matcher'; form.enctype='multipart/form-data'; form.hidden=true;
-    for (const [name,value] of [['csrf',csrfToken],['source',review.token?'current':'upload']]) {
-      const field=element(form,'input'); field.name=name; field.value=value;
-    }
-    if (!review.token) {
-      const files=new DataTransfer(); files.items.add(review.file);
-      const resume=element(form,'input'); resume.type='file'; resume.name='resume'; resume.files=files.files;
-    }
-    form.submit();
-  });
-  control(bar,'Close document',()=>{
-    if ((Object.keys(edits).length || resize.size) && !confirm('Close this review and discard your selections?')) return;
-    documentReview=null; documentMode(false); invalidate(); layout.replaceChildren(); picker.value='';
-  });
-  const grid=element(layout,'div',null,'rv-grid');
+  layout.replaceChildren();layout.removeAttribute('role');
+  const head=element(layout,'div',null,'review-heading');
+  element(head,'h3',result.name || review.file?.name || 'Current resume');
+  element(head,'p',isPDF?'PDF · Only safe in-place edits are applied.':'DOCX · Original styles, tables and margins are retained. Changes may affect wrapping.');
+  if(result.preview_error)element(head,'p',result.preview_error,'error');
+  const bar=element(layout,'div',null,'actions review-actions');
+  const selection=element(layout,'p',null,'selection-status');
+  selection.setAttribute('aria-live','polite');
+  const eligible=[],cards=[];
+  const all=control(bar,'Apply All',()=>applyAll());
+  all.className='button primary';
+  const save=control(bar,isPDF?'Download PDF':'Download DOCX',()=>download(view.kind));
+  const savePDF=!isPDF&&hasPages?control(bar,'Download PDF',()=>download('pdf')):null;
+  if(isPDF)element(layout,'p','DOCX export requires a Word original; converting PDF to Word would rebuild the layout.','review-note');
+  const grid=element(layout,'div',null,'rv-grid rv-v51');
   const previewPanel=element(grid,'div',null,'rv-original');
-  const paneHead=element(previewPanel,'div',null,'row pane-head');
-  element(paneHead,'h3','Original resume');
-  const controls=element(paneHead,'div',null,'actions');
-  const pages=element(previewPanel,'div',null,'rv-pages');
-  const toggle=hasPages?control(controls,'Hide marks',()=>{
-    toggle.textContent=pages.classList.toggle('rv-clean')?'Show marks':'Hide marks';
-  }):null;
-  const zoom=hasPages?control(controls,'Zoom in',()=>{
-    zoom.textContent=pages.classList.toggle('rv-zoom')?'Fit width':'Zoom in';
-  }):null;
-  if (hasPages) {
-    view.pages.forEach((img,i)=>{
-      const page=element(pages,'div',null,'rv-page');
-      const image=element(page,'img'); image.src='data:image/png;base64,'+img; image.alt='Original page '+(i+1);
-    });
-  } else {
-    element(pages,'p','Original page preview is unavailable. No reconstructed layout is shown. You can still inspect the suggestions and download an edited DOCX.');
+  const paneHead=element(previewPanel,'div',null,'review-pane-head');
+  element(paneHead,'h3','Document preview');
+  const tabs=element(paneHead,'div',null,'review-filter');
+  const originalPane=element(previewPanel,'div',null,'rv-pages');
+  const correctedPane=element(previewPanel,'div',null,'rv-pages');
+  const previewStatus=element(previewPanel,'p',null,'review-note');
+  previewStatus.setAttribute('aria-live','polite');
+  const originalTab=control(tabs,'Original',()=>switchPane(false));
+  const correctedTab=control(tabs,'Corrected',()=>switchPane(true));
+  const zoom=control(tabs,'Zoom in',()=>{
+    const on=originalPane.classList.toggle('rv-zoom');
+    correctedPane.classList.toggle('rv-zoom',on);
+    zoom.textContent=on?'Fit width':'Zoom in';
+  });
+  let showingCorrected=false;
+  function switchPane(corrected){
+    showingCorrected=corrected;originalPane.hidden=corrected;correctedPane.hidden=!corrected;
+    originalTab.setAttribute('aria-pressed',String(!corrected));
+    correctedTab.setAttribute('aria-pressed',String(corrected));
   }
+  function paint(parent,images,label){
+    parent.replaceChildren();
+    images.forEach((src,i)=>{
+      const page=element(parent,'div',null,'rv-page');
+      const img=element(page,'img');img.src='data:image/png;base64,'+src;img.alt=label+' page '+(i+1);
+    });
+  }
+  if(hasPages){
+    paint(originalPane,view.pages,'Original');paint(correctedPane,view.pages,'Corrected');
+  }else{
+    element(originalPane,'p','Original page rendering unavailable. DOCX download still preserves document structure.');
+    element(correctedPane,'p','Install LibreOffice to render the corrected Word document.');
+  }
+  switchPane(false);
+  const compare=hasPages?control(tabs,'Preview corrected copy',()=>{switchPane(true);schedulePreview(true);}):null;
   const feedback=element(grid,'div',null,'rv-feedback');
-  element(feedback,'h3','Recommended changes');
-  element(feedback,'p','Amber marks: wording · Violet marks: layout. Select a marked line to jump to its suggestion.');
+  element(feedback,'h3','Corrections');
+  const summary=element(feedback,'p',null,'review-note');
   const filters=element(feedback,'div',null,'review-filter');
-  const labels=['All','Wording','Layout','Manual'];
-  const cards=element(feedback,'div');
-  for(const label of labels) {
-    const button=control(filters,label,()=>{
-      [...filters.children].forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-      cards.querySelectorAll('article[data-types]').forEach(c=>c.hidden=label!=='All'&&!c.dataset.types.includes(label));
-    });
-    button.setAttribute('aria-pressed',String(label==='All'));
+  const listing=element(feedback,'div');
+  const manual=element(feedback,'details',null,'review-manual');
+  const manualTitle=element(manual,'summary','Manual checks');
+  const manualList=element(manual,'div');
+  let manualCount=0;
+  function card(parent,row,i,category,before,after,why){
+    const box=element(parent,'article',null,'studio-fix review-card');
+    box.dataset.category=category;
+    const top=element(box,'div',null,'review-card-top');
+    element(top,'span',category,'chip');
+    element(top,'small',row.page!==undefined?'Page '+(row.page+1):'Paragraph '+(i+1));
+    if(before!==null){
+      element(box,'small','Original','review-label');
+      element(box,'p',before,'studio-before');
+    }
+    if(after!==null){
+      element(box,'small','Suggested correction','review-label');
+      element(box,'p',after,'studio-after');
+    }
+    element(box,'p',why,'review-explanation');
+    return box;
   }
-  let wording=0, formatting=0, manual=0;
-  for(const [i,row] of view.rows.entries()) {
-    const after=row.suggested;
-    const change=after!==row.text;
-    if (!change&&!row.tips.length&&!row.advice.length) continue;
-    const canEdit=change&&row.editable!==false;
-    if (change) wording++;
-    if ((!canEdit&&row.advice.length)||(!canEdit&&change)) manual++;
-    formatting+=row.tips.length;
-    const locationLabel=(row.page!==undefined?'Page '+(row.page+1):'Paragraph '+(i+1))+(row.sizes.length?' · '+row.sizes.join('/')+' pt':'');
-    const card=element(cards,'article',null,'studio-fix');
-    card.dataset.types=[change?'Wording':'',row.tips.length?'Layout':'',!canEdit?'Manual':''].join(' ');
-    let mark;
-    if (hasPages&&row.box&&pages.children[row.page]) {
-      mark=element(pages.children[row.page],'button',null,'rv-mark '+(change?'rv-grammar':'rv-style'));
+  function selected(item){return item.type==='text'?item.i in edits:(item.type==='size'?resize:indent).has(item.i);}
+  function set(item,state,refresh=true){
+    rejected.delete(item.key);
+    if(item.type==='text'){
+      if(state==='accepted')edits[item.i]=item.value;else delete edits[item.i];
+    }else{
+      const group=item.type==='size'?resize:indent;
+      if(state==='accepted')group.add(item.i);else group.delete(item.i);
+    }
+    if(state==='rejected')rejected.add(item.key);
+    if(refresh){update();schedulePreview();}
+  }
+  function actionable(row,i,type,category,before,after,why){
+    const box=card(listing,row,i,category,before,after,why);
+    const item={i,type,key:type+':'+i,value:type==='text'&&i in edits?edits[i]:after,box,category};
+    eligible.push(item);cards.push(item);
+    const buttons=element(box,'div',null,'actions review-card-actions');
+    item.accept=control(buttons,'Accept',()=>set(item,'accepted'));
+    item.reject=control(buttons,'Reject',()=>set(item,'rejected'));
+    item.undo=control(buttons,'Undo',()=>set(item,'pending'));
+    item.state=element(box,'p',null,'review-state');
+
+    if(hasPages&&row.box&&originalPane.children[row.page]){
+      const mark=element(originalPane.children[row.page],'button',null,'rv-mark '+(type==='text'?'rv-grammar':'rv-style'));
       mark.type='button';const [left,top,width,height]=row.box.map(n=>n*100+'%');
-      Object.assign(mark.style,{left,top,width,height});mark.title=locationLabel+' · '+row.text;
-      mark.setAttribute('aria-label','Review '+row.text);
-      function select(target) {
-        pages.classList.remove('rv-clean');if (toggle) toggle.textContent='Hide marks';
-        grid.querySelectorAll('.rv-active,.rv-selected').forEach(n=>n.classList.remove('rv-active','rv-selected'));
-        card.hidden=false;mark.classList.add('rv-selected');card.classList.add('rv-active');
-        target.scrollIntoView({block:'center',inline:'nearest'});
+      Object.assign(mark.style,{left,top,width,height});
+      mark.setAttribute('aria-label','Review '+row.text);mark.title=category;
+      mark.onclick=()=>{filtered='All';update();box.scrollIntoView({block:'center'});};
+    }
+    return item;
+  }
+  function manualCard(row,i,category,before,after,why){
+    manualCount++;
+    card(manualList,row,i,category,before,after,why);
+  }
+  for(const [i,row] of view.rows.entries()){
+    const changed=row.suggested!==row.text;
+    const category=(row.categories||[]).join(' / ')||'Wording';
+    const why=row.advice.join(' ')||'Improve clarity while preserving the original meaning.';
+    if(changed&&row.editable!==false)actionable(row,i,'text',category,row.text,row.suggested,why);
+    else if(changed)manualCard(row,i,category,row.text,row.suggested,why);
+    else if(row.advice.length)manualCard(row,i,'Content',row.text,null,why);
+    if(!isPDF&&row.editable!==false&&row.sizes.some(size=>size<10)){
+      actionable(row,i,'size','Formatting',row.sizes.join(' / ')+' pt','Raise smaller text to 10 pt','Improve readability; keep the existing font family and paragraph alignment.');
+    }
+    if(!isPDF&&row.indent_target!==undefined){
+      actionable(row,i,'indent','Formatting',row.left+' pt left indent',row.indent_target+' pt left indent','Match the left indentation of other paragraphs with the same style.');
+    }
+    for(const tip of row.tips){
+      if(row.indent_target!==undefined&&tip.startsWith('Alignment'))continue;
+      if(!isPDF&&row.editable!==false&&row.sizes.some(s=>s<10)&&tip.startsWith('Font size'))continue;
+      manualCard(row,i,'Formatting',row.text,null,tip);
+    }
+  }
+  for(const edit of result.manual_edits||[]){
+    manualCard({},edit.line-1,(edit.categories||[]).join(' / ')||'Spelling',edit.before,edit.after,edit.notes.join(' '));
+  }
+  // Consolidate general advice instead of repeating it on every bullet.
+  const guide=element(manualList,'div',null,'review-guide');
+  element(guide,'p','Only add a result or metric when you can verify it. No achievements, skills, or numbers are generated.');
+  for(const note of result.notes||[])element(guide,'p',note);
+  manualTitle.textContent='Manual checks ('+manualCount+') · not applied automatically';
+  for(const tag of ['All','Spelling','Grammar','Professional wording','Formatting','Accepted','Rejected']){
+    const b=control(filters,tag,()=>{filtered=tag;update();});b.dataset.filter=tag;
+  }
+  if(view.image_based){
+    const banner=element(feedback,'p','Image-based resume: most content cannot be edited in place. The manual checks below are based on OCR. Use the editable source document for automatic corrections.','review-warning');
+    feedback.insertBefore(banner,filters);
+  }
+  if(!eligible.length)manual.open=true;
+  const editableRows=view.rows.map((row,i)=>({row,i})).filter(({row})=>row.text.trim().length>2&&
+    (isPDF? !view.image_based && row.page!==undefined : row.editable!==false));
+  if(editableRows.length){
+    const custom=element(feedback,'details',null,'review-manual');
+    element(custom,'summary','Make your own wording correction');
+    element(custom,'p','Choose an original line or paragraph, edit its wording, then accept. PDF replacements must pass font and space checks.');
+    const label=element(custom,'label','Original text');
+    const choices=element(label,'select');
+    for(const {row,i} of editableRows){
+      const option=element(choices,'option',row.text.slice(0,100));option.value=String(i);
+    }
+    const editLabel=element(custom,'label','Your corrected wording');
+    const area=element(editLabel,'textarea');area.rows=4;area.maxLength=5000;
+    function loadCustom(){const i=Number(choices.value);area.value=edits[i]??view.rows[i].text;}
+    choices.onchange=loadCustom;loadCustom();
+    control(custom,'Accept custom correction',()=>{
+      const i=Number(choices.value),row=view.rows[i],value=area.value;
+      if(!value.trim()||value===row.text){announce('Enter a change to the original text.');return;}
+      if((value.match(/[\t\n]/g)||[]).join('')!==(row.text.match(/[\t\n]/g)||[]).join('')){
+        announce('Keep the original tabs and line breaks.');return;
       }
-      mark.onclick=()=>select(card);
-      control(card,locationLabel,()=>select(mark));
-    } else element(card,'strong',locationLabel);
-    element(card,'span',canEdit?' Automatic wording': ' Manual review','chip');
-    element(card,'p',row.text,change?'studio-before':'');
-    if (change) element(card,'p',after||'Review this repeated line before removing it.','studio-after');
-    row.advice.forEach(note=>element(card,'p',note));
-    row.tips.forEach(tip=>element(card,'p',tip));
-    if (canEdit) {
-      const label=element(card,'label');const box=element(label,'input');
-      box.type='checkbox';box.checked=i in edits;eligible.push(box);
-      box.onchange=()=>{if(box.checked) edits[i]=after; else delete edits[i];comparison.hidden=true;updateSelection();};
-      label.append(' Apply wording in copy');
-    }
-    if (!isPDF&&row.sizes.some(size=>size<10)) {
-      const label=element(card,'label');const box=element(label,'input');box.type='checkbox';
-      box.checked=resize.has(i);eligible.push(box);
-      box.onchange=()=>{if(box.checked)resize.add(i);else resize.delete(i);comparison.hidden=true;updateSelection();};
-      label.append(' Raise text below 10 pt to 10 pt');
+      let item=eligible.find(x=>x.type==='text'&&x.i===i);
+      if(!item)item=actionable(row,i,'text','Custom wording',row.text,value,'Your own wording. Verify all details before export.');
+      item.value=value;
+      item.box.querySelector('.studio-after').textContent=value;
+      filtered='All';set(item,'accepted');
+    });
+  }
+  const extra=element(feedback,'div',null,'actions');
+  control(extra,'Clear selections',()=>{eligible.forEach(item=>set(item,'pending',false));update();schedulePreview();});
+  control(extra,'Close document',()=>{
+    if((Object.keys(edits).length||resize.size||indent.size)&&!confirm('Close this review and discard your selections?'))return;
+    review.cancelPreview();documentReview=null;documentMode(false);invalidate();layout.replaceChildren();picker.value='';
+  });
+  const emptyNotice=element(listing,'p','No safe automatic edits were found. Review the manual checks or make a custom correction where editable text is available.','review-note');
+  function update(){
+    const accepted=eligible.filter(selected).length, declined=eligible.filter(x=>rejected.has(x.key)).length;
+    emptyNotice.hidden=eligible.length>0;
+    summary.textContent=eligible.length+' actionable corrections · '+manualCount+' manual checks';
+    selection.textContent=accepted+' accepted · '+declined+' rejected · '+(eligible.length-accepted-declined)+' to review';
+    all.disabled=busy||!eligible.some(x=>!selected(x)&&!rejected.has(x.key));
+    save.disabled=busy;if(savePDF)savePDF.disabled=busy;
+    [...filters.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filtered)));
+    for(const item of cards){
+      const accepted=selected(item),declined=rejected.has(item.key);
+      item.state.textContent=accepted?'Accepted':declined?'Rejected':'Ready to apply';
+      item.box.dataset.state=accepted?'accepted':declined?'rejected':'pending';
+      item.accept.disabled=accepted;item.reject.disabled=declined;item.undo.hidden=!accepted&&!declined;
+      item.box.hidden=filtered==='Accepted'?!accepted:filtered==='Rejected'?!declined:filtered!=='All'&&!item.category.includes(filtered);
     }
   }
-  for (const edit of result.manual_edits||result.scan_edits||[]) {
-    manual++;
-    const card=element(cards,'article',null,'studio-fix');card.dataset.types='Manual Wording';
-    element(card,'strong','Manual review · extracted text line '+edit.line);
-    element(card,'p',edit.before,'studio-before');
-    if(edit.after&&edit.after!==edit.before)element(card,'p',edit.after,'studio-after');
-    element(card,'p',edit.notes.join(' '));
+  function applyAll(){
+    eligible.forEach(item=>{if(!rejected.has(item.key))set(item,'accepted',false);});
+    update();schedulePreview(true);
   }
-  if (!cards.children.length) element(cards,'p','No corrections were found by the current checks.');
-  control(filters,'Select all eligible',()=>eligible.forEach(box=>{if(!box.checked)box.click();}));
-  control(filters,'Clear selections',()=>eligible.forEach(box=>{if(box.checked)box.click();}));
-  element(feedback,'h3','Layout & margins');
-  result.notes.forEach(note=>element(feedback,'p',note));
-  const sizes=[...new Set(view.rows.flatMap(r=>r.sizes))].sort((a,b)=>a-b);
-  element(feedback,'p',sizes.length?'Detected sizes · '+sizes.slice(0,16).join(', ')+' pt':'Font sizes unavailable for this file.');
-  showPriorities(feedback,result.priorities);
-  const comparison=element(layout,'section',null,'corrected-comparison card');comparison.hidden=true;
-  element(comparison,'h3','Corrected document preview');
-  const correctedPages=element(comparison,'div',null,'rv-pages');
-  updateSelection();
-  announce('Review ready · '+wording+' wording suggestions · '+manual+' manual checks · '+formatting+' formatting flags');
+  function form(format,preview=false){
+    const data=reviewForm(review);data.append('edits',JSON.stringify(edits));
+    data.append('resize',JSON.stringify([...resize]));data.append('indent',JSON.stringify([...indent]));data.append('format',format);
+    if(preview)data.append('preview','1');return data;
+  }
+  async function request(data,signal){
+    const res=await fetch('/workspace/correction',{method:'POST',body:data,headers:{'X-CSRF-Token':csrfToken},signal});
+    if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'Unable to prepare the document.');}
+    return res;
+  }
+  function schedulePreview(immediate=false){
+    review.cancelPreview();if(!hasPages)return;
+    switchPane(true);
+    if(!Object.keys(edits).length&&!resize.size&&!indent.size){
+      paint(correctedPane,view.pages,'Corrected');previewStatus.textContent='No edits accepted — identical to the original.';return;
+    }
+    previewStatus.textContent='Updating corrected preview…';
+    const current=generation;
+    timer=setTimeout(async()=>{
+      controller=new AbortController();
+      try{
+        const res=await request(form('pdf',true),controller.signal), data=await res.json();
+        if(current!==generation||documentReview!==review)return;
+        paint(correctedPane,data.pages,'Corrected');
+        previewStatus.textContent='Corrected preview updated. Check the layout before downloading.';
+      }catch(error){
+        if(error.name==='AbortError'||current!==generation)return;
+        correctedPane.replaceChildren();element(correctedPane,'p','Preview unavailable. Undo the last change or review the error below.');
+        previewStatus.textContent=error.message;
+      }
+    },immediate?0:450);
+  }
+  async function download(format){
+    if(busy)return;busy=true;update();
+    try{
+      const res=await request(form(format));
+      const href=URL.createObjectURL(await res.blob());
+      const a=element(bar,'a');a.href=href;a.download='resume-corrected.'+format;a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(href),60000);
+      announce(format.toUpperCase()+' download started'+(Object.keys(edits).length||resize.size||indent.size?'. No review marks included.':' (no corrections selected).'));
+    }catch(error){announce(error.message);}
+    finally{busy=false;update();}
+  }
+  update();
+  previewStatus.textContent='Accept a correction to update the preview automatically.';
+  announce('Review ready. Accept individual changes or use Apply All. Rejected corrections stay excluded.');
 }
 
 const picker=g('studio-file');

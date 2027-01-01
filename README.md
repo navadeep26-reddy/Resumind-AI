@@ -2,7 +2,7 @@
 
 <img src="static/images/logo.svg" alt="Resumind AI logo" width="82">
 
-# Resumind AI 5.0
+# Resumind AI 5.1
 
 **Resume analysis, ATS evaluation, document correction & career matching**
 
@@ -26,7 +26,7 @@ Resumind AI is a Python/Flask career preparation application for analyzing PDF a
 | --- | --- |
 | Workspace dashboard | Responsive score dashboard, ATS estimate, detected skills, improvement priorities, progress and role suggestions. |
 | Resume Analyzer | PDF/DOCX extraction, OCR for scanned pages, resume score, ATS estimate, evidence cards for actions and measured results, skill detection, original page preview and downloadable analysis report. |
-| Resume Correction | Original-document handoff without re-upload; spelling, grammar, wording, font-size, alignment and margin suggestions; marked page previews, correction filters, selection, corrected PDF preview and PDF/DOCX export. |
+| Resume Correction | Original-document handoff without re-upload; spelling, grammar, wording, font-size, alignment and margin suggestions; categorized original-versus-suggested cards, individual Accept/Reject/Undo, Apply All, automatic live corrected preview and PDF/DOCX export. |
 | Resume Builder | Eight resume styles, sample resumes, draft editing, responsive live preview, exact rendered PDF print preview and PDF/DOCX export. |
 | Job Matcher | Two matching modes: rank up to eight relevant career roles from the resume alone or compare with a supplied job description; see matched/missing skills and practice projects. |
 
@@ -37,8 +37,8 @@ The current sidebar focuses on these workflows. Additional workspace routes impl
 1. Upload a PDF or DOCX and preview the original pages.
 2. Analyze the resume to see its score, ATS checks and suggested improvements.
 3. Open **Review corrections** to go directly to Resume Correction. The original uploaded PDF or Word document is loaded from your temporary session, with the real page layout and recommended edits.
-4. Filter wording, layout and manual suggestions; select marked lines, choose individual eligible edits or select all. Preview the corrected PDF before downloading.
-5. Use **Apply all & download PDF** to download a clean copy without re-uploading. DOCX originals also support corrected Word export. Review manual suggestions separately: PDF edits must fit the original text spans and fonts. Scanned text or incompatible fonts may need manual edits. Word page rendering uses LibreOffice and may differ from Microsoft Word if fonts or pagination differ.
+4. Review original and corrected wording with a reason for each change. Accept or reject individually, undo a decision, or use Apply All (rejected changes remain excluded). The corrected preview updates automatically. Manual layout/content checks are grouped separately. Custom wording edits are supported for accessible text; editable text is required for direct replacements.
+5. Use **Apply All**, then **Download PDF** to download a clean copy without re-uploading. DOCX originals also support corrected Word export. Review manual suggestions separately: PDF edits reuse original fonts and fit the original text spans or verified free space on the same line. Word corrections retain runs, tabs, line breaks and tables. Formatting changes can increase small Word font sizes and align minor left-indent outliers with matching body paragraphs; other layout checks explain what to adjust manually. Scanned text, graphic-only Word documents, vector outlines or incompatible fonts may require the editable source document; OCR suggestions remain manual rather than silently damaging the design. Word page rendering uses LibreOffice and may differ from Microsoft Word if fonts or pagination differ.
 6. The original document is retained only in memory for up to 15 minutes (subject to a shared 40 MiB cache, replacement or restart). Expired originals require re-upload; saved analyses contain text and the report, not the original uploaded file.
 
 ## Technical skills
