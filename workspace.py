@@ -3,11 +3,9 @@ from flask import render_template, request, abort, g, redirect, flash
 from accounts import install_accounts, record, history, store
 from tracker import manage, statistics
 from review_state import dashboard,current,drafts,draft,state
-from base64 import b64encode
-from analyzer.job_matcher import match, summary
+from analyzer.job_matcher import match
 from analyzer.resume_parser import extract, ResumeError
 from analyzer.ocr import OcrUnavailable
-from analyzer.report_generator import simple_pdf
 
 
 def field(key, size=30000):
@@ -16,7 +14,12 @@ def field(key, size=30000):
 
 def source(lock):
     upload = request.files.get("resume")
-    if upload:
+    if field("source") == "analyzed":
+        item = state().get("analyzed")
+        if not item or field("analyzed_key") != item["key"]:
+            raise ResumeError("The analyzer upload changed or expired. Reopen Job Matcher to choose the resume.")
+        return item["text"]
+    if upload and field("source") in ("", "upload"):
         kind = upload.filename.lower().split(".")[-1]
         if kind not in ("pdf","docx"):
             raise ResumeError("Choose a PDF or DOCX.")
@@ -47,19 +50,6 @@ def source(lock):
 
 
 def process(page,ctx,lock):
-    mode = field("mode", 20)
-    if page == 'matcher' and mode == "description" and not field("jd"):
-        raise ResumeError("Paste the job description to compare your resume.")
-    if page == 'matcher' and (mode == "roles" or not field('jd')):
-        from analyzer.careers import rank
-        if field('source') == 'upload' and not request.files.get('resume'):
-            raise ResumeError("Choose a PDF or DOCX first.")
-        text = source(lock)
-        roles = [r for r in rank(text) if r['matched']][:8]
-        upload = request.files.get('resume')
-        ctx.update(role_matches=roles, source_name=upload.filename if upload else (current()['filename'] if field('source')=='current' and current() else ''),
-                   resume_text=text if field('source') == 'paste' else '')
-        return
     text = source(lock)
     if page=='interview':
         from analyzer.interview import questions
@@ -73,11 +63,8 @@ def process(page,ctx,lock):
     if page=='careers':
         from analyzer.careers import rank
         ctx.update(roles=rank(text))
-    if page in ('matcher','gaps','letter'):
+    if page in ('gaps','letter'):
         company,role,jd = field("company",150),field("role",150),field("jd")
-        if page=="matcher":
-            company, role = company or "Company unspecified",role or "Job match"
-            ctx.update(resume_text=text,jd=jd)
         if not all((company,role,jd)):
             raise ResumeError("Enter a company, role and description.")
         m = match(text,jd)
@@ -85,11 +72,6 @@ def process(page,ctx,lock):
         if page=='letter':
             from analyzer.letters import letter
             ctx.update(draft=letter(text,role,company,jd,field('tone'),field('sign',100)))
-        if page=='matcher':
-            pdf = simple_pdf(role+" / "+company,summary(m))
-            ctx.update(download=b64encode(pdf).decode())
-            if field("save"):
-                store("match",role+" / "+company,m["score"],report=pdf)
 
 NAV = {
     'dashboard': ('Dashboard','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'),
@@ -168,8 +150,16 @@ def install(app, lock):
             ctx.update(practice=history("practice"))
         if page=='dashboard':
             ctx.update(dashboard(ctx['saved']))
-        if page in ('builder','matcher'):
+        if page == 'builder':
             ctx.update(versions=drafts(),review=current(),working=state()['working'])
+        if page == 'matcher':
+            from analyzer.careers import role_matches
+            work = state()
+            draft_item = work.get("working") if request.args.get("source") == "working" else None
+            item = draft_item or work.get("analyzed") or current()
+            if item:
+                ctx.update(role_matches=role_matches(item["text"]), source_name=item.get("filename") or item["name"])
+            return render_template("tools.html", **ctx)
         if page=='builder' and request.args.get("version"):
             ctx.update(initial=draft(request.args["version"]))
         if g.user and page=='progress':

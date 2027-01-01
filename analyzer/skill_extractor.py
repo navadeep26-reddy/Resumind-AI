@@ -2,7 +2,7 @@ import re
 
 GROUPS = {
     "Programming languages": "Python|Java|C++|C#|C|JavaScript|TypeScript|Kotlin|Go=Golang|Rust|PHP|Ruby|Swift|Scala|MATLAB|Dart|Perl|Bash",
-    "Web development": "HTML=HTML5|CSS=CSS3|React=React.js=ReactJS|Node.js=NodeJS=Node JS|Flask|Django|FastAPI|Angular|Vue.js=VueJS|Express.js=ExpressJS|Next.js=NextJS|Tailwind CSS=Tailwind|Bootstrap|REST APIs=REST API=RESTful APIs=RESTful API|GraphQL|Spring Boot",
+    "Web development": "HTML=HTML5|CSS=CSS3|React=React.js=ReactJS=React JS|Node.js=NodeJS=Node JS|Flask|Django|FastAPI|Angular|Vue.js=VueJS|Express.js=ExpressJS|Next.js=NextJS|Tailwind CSS=Tailwind|Bootstrap|REST APIs=REST API=RESTful APIs=RESTful API|GraphQL|Spring Boot",
     "Artificial intelligence": "Artificial Intelligence=AI|Generative AI=GenAI|NLP=Natural Language Processing|LLMs=LLM=Large Language Models|LangChain|Transformers|RAG",
     "Machine learning": "Machine Learning=ML|Scikit-learn=sklearn=scikit learn|XGBoost|Random Forest|Regression|Clustering|LightGBM",
     "Deep learning": "Deep Learning|TensorFlow|PyTorch|Keras|Neural Networks=Neural Network|CNN|LSTM",
@@ -10,11 +10,12 @@ GROUPS = {
     "Data science": "Data Science|Pandas|NumPy|SciPy|Matplotlib|Seaborn|Power BI=PowerBI|Tableau|Excel|Spark=PySpark|Data Analysis",
     "Databases": "SQL|MySQL|MongoDB|Firebase|PostgreSQL=Postgres|SQLite|Redis|Oracle|NoSQL|SQL Server",
     "Cloud computing": "AWS=Amazon Web Services|Azure|GCP=Google Cloud=Google Cloud Platform|EC2|S3|Lambda",
-    "DevOps": "Docker|GitHub Actions|Jenkins|Terraform|Kubernetes=K8s|Linux|CI/CD|Ansible",
+    "DevOps": "Docker|GitHub Actions|Jenkins|Terraform|Kubernetes=K8s|Linux|CI/CD=CI CD=CICD=Continuous Integration|Ansible",
     "Mobile development": "Android Studio|Android|iOS|Flutter|React Native|Jetpack Compose",
     "Cybersecurity": "Cybersecurity=Cyber Security|Network Security|Wireshark|Cryptography|Penetration Testing|OWASP",
-    "Software engineering": "Agile|Scrum|OOP=Object Oriented Programming|Data Structures|Algorithms|Unit Testing|Microservices|System Design|Selenium|Pytest",
+    "Software engineering": "Agile|Scrum|OOP=Object Oriented Programming|Data Structures|Algorithms|Unit Testing=Unit Tests=Unit Test|Microservices|System Design|Selenium|Pytest",
     "Development tools": "Git|GitHub|GitLab|VS Code=Visual Studio Code|Jira|Postman|Figma|Jupyter|IntelliJ",
+    "Professional skills": "Requirements Analysis=Requirements Gathering=Business Requirements|Test Cases=Test Case Design|Database Design=Data Modeling=Data Modelling|ETL=Data Pipelines|SIEM",
 }
 
 

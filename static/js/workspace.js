@@ -125,35 +125,3 @@ if($('#steps')){
     }).catch(()=>toast('Could not save this step. Refresh and retry.'));
   };
 }
-if($('#matchform')){
-  const form=$('#matchform');
-  form.addEventListener('reset',()=>{
-    if($('#match-output'))$('#match-output').hidden=true;
-  });
-  function chooseSource(){
-    for(const [id,type] of [['#match-file','upload'],['#match-text','paste']]){
-      const box=$(id), control=box.querySelector('input,textarea');
-      box.hidden=control.disabled=$('#source').value!==type;
-      control.required=!box.hidden;
-    }
-  }
-  function chooseMode(){
-    const compare=form.elements.mode.value==='description';
-    $('#jd-fields').hidden=!compare;
-    $('#jd-fields').querySelectorAll('input,textarea').forEach(n=>n.disabled=!compare);
-    form.elements.jd.required=compare;
-    $('#match-submit span').textContent=compare?'Compare job':'Find roles';
-  }
-  chooseSource(); chooseMode();
-  form.querySelectorAll('[name=mode]').forEach(r=>r.onchange=chooseMode);
-  $('#source').onchange=chooseSource;
-  form.addEventListener('input',()=>{
-    if($('#match-output'))$('#match-output').hidden=true;
-  });
-  form.addEventListener('reset',()=>setTimeout(()=>{
-    $('#source').value='upload';
-    form.elements.text.value='';
-    chooseSource(); chooseMode();
-  },0));
-  if($('#match-output'))$('#match-output').scrollIntoView({block:'start'});
-}

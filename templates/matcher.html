@@ -1,47 +1,32 @@
-{% set selected = request.form.get('source') or request.args.get('source') %}
-<section class="match-intro"><h2>Discover roles or compare with a specific job</h2><p>Use evidence from your resume to find relevant career paths and identify skill gaps.</p></section>
-<form class="card" method="post" id="matchform" enctype="multipart/form-data" data-busy>
-{% set mode = request.form.get('mode') or ('description' if request.form.get('jd') else 'roles') %}
-<fieldset class="match-modes"><legend>Matching mode</legend>
-<label><input type="radio" name="mode" value="roles" {{ 'checked' if mode=='roles' else '' }}> <span><b>Find suitable roles</b><small>Rank career profiles from your resume.</small></span></label>
-<label><input type="radio" name="mode" value="description" {{ 'checked' if mode=='description' else '' }}> <span><b>Compare a job description</b><small>Check role-specific requirements and gaps.</small></span></label></fieldset>
-<label>Resume source<select name="source" id="source">
-{% if review %}<option value="current" {% if selected=='current' %}selected{% endif %}>Current · {{ review.filename }}</option>{% endif %}
-{% if working %}<option value="working" {% if selected=='working' %}selected{% endif %}>Latest builder edits · {{ working.name }}</option>{% endif %}
-<option value="upload" {% if selected=='upload' %}selected{% endif %}>Upload PDF or DOCX</option>
-<option value="paste" {% if selected=='paste' %}selected{% endif %}>Paste text</option>
-{% for v in versions %}<option value="draft:{{ v.id }}" {% if selected=='draft:' ~ v.id %}selected{% endif %}>Draft · {{ v.name }} · #{{ loop.revindex }}</option>{% endfor %}
-</select></label>
-<label id="match-file">Upload · up to 10 MB<input class="pick" type="file" name="resume" accept=".pdf,.docx"></label>
-<label id="match-text">Resume text<textarea name="text" maxlength="60000">{{ resume_text }}</textarea></label>
-<section id="jd-fields" {% if mode!='description' %}hidden{% endif %}>
-<div class="fields"><label>Target role<input name="role" maxlength="150" value="{{ request.form.get('role',request.args.get('role','')) }}"></label><label>Company (optional)<input name="company" maxlength="150" value="{{ request.form.get('company','') }}"></label></div>
-<label>Job description<textarea name="jd" maxlength="30000" rows="8" placeholder="Paste the responsibilities, required and preferred skills…">{{ request.form.get('jd','') }}</textarea></label></section>
-<div class="actions"><button class="button primary" type="submit" id="match-submit"><span>{{ 'Compare job' if mode=='description' else 'Find roles' }}</span> {{ icon('arrow') }}</button><button class="button outline" type="reset">Clear</button></div>
-</form>
 {% if role_matches is defined %}
-<section id="match-output" tabindex="-1" style="scroll-margin-top:6rem">
-<h2>Suggested roles{% if source_name %} · {{ source_name }}{% endif %}</h2>
+<section id="match-output">
+<h2>Suggested roles · {{ source_name }}</h2>
 {% if role_matches %}
-<p>Ranked by overlap with five illustrative core skills per role. A score is not a hiring prediction; check the actual job requirements.</p>
 {% for r in role_matches %}
 <article class="card role-card">
-<div class="row"><h3>{{ loop.index }}. {{ r.title }}</h3><strong>{{ r.score }}%</strong></div><p>{{ r.description }}</p>
-<div class="bar"><i style="width:{{ r.score }}%"></i></div>
-<div class="fields role-details"><section><h4>Matching skills</h4>{% for skill in r.matched %}<span class="chip Passed">{{ skill }}</span>{% endfor %}</section><section><h4>Skills to explore</h4>{% for skill in r.missing %}<span class="chip Warning">{{ skill }}</span>{% else %}<p>No missing profile keywords.</p>{% endfor %}</section></div>
-<p><strong>Practice project:</strong> {{ r.project }}</p>
+<div class="row">
+  <h3>{{ r.title }}</h3>
+  <strong>{{ r.score }}% match</strong>
+</div>
+<div class="fields role-details">
+<section><h4>Skills you have</h4>
+{% for group in r.core + r.supporting if group.found %}
+{% for skill in group.found.split(', ') %}<span class="chip Passed">{{ skill }}</span> {% endfor %}
+{% endfor %}
+{% for label,line in r.plan.strengths %}<span class="chip Passed">{{ label }}</span> {% endfor %}
+</section>
+<section><h4>Skills to learn</h4>
+{% for label,action in r.plan.steps %}<span class="chip Warning">{{ label }}</span> {% else %}<p>All listed skills covered.</p>{% endfor %}
+</section>
+</div>
 </article>
 {% endfor %}
-{% else %}<div class="card">No matching skills found. Check that the resume lists specific tools or skills and that its text is readable.</div>{% endif %}
+{% else %}<div class="card">No matching skills found for a strong recommendation. Check that the resume lists specific tools or skills and that its text is readable.</div>{% endif %}
+</section>
+{% else %}
+<section class="card">
+<h2>Find roles from your resume</h2>
+<p>Upload your resume in Resume Analyzer to see matching roles and skills to learn.</p>
+<a class="button primary" href="/">Open Resume Analyzer</a>
 </section>
 {% endif %}
-{% if m %}<section id="match-output" class="card">
-<div class="score"><div class="ring" style="--score:{{ m.score }}%"><strong>{{ m.score }}<small>/100</small></strong></div>
-<div><h2>{{ role }} · {{ company }}</h2><p>Keyword alignment, not hiring probability.</p>
-<p>{{ m.matched|length }}/{{ m.total }} skill keywords matched{% if m.total %} · {{ m.coverage }}% coverage{% endif %}</p></div></div>
-{% for name,value,weight in m.rows %}<details class="category"><summary>{{ name }} · {{ value }}%</summary><p>Weight {{ weight }} of {{ m.rows|sum(attribute=2) }}. The score is the weighted average of available checks.</p></details><div class="bar"><i style="width:{{ value }}%"></i></div>{% endfor %}
-<p>Unlabeled skills count as required. Years and degrees use explicit mentions. Verify the evidence below.</p>
-<div class="fields">{% for key,label in [('matched_required','Matched required'),('missing','Missing required'),('matched_preferred','Matched preferred'),('optional','Missing preferred')] %}<div><h3>{{ label }}</h3>{% for s in m[key] %}<span class="chip">{{ s }}</span>{% else %}<p>None identified</p>{% endfor %}</div>{% endfor %}</div>
-<h3>Evidence</h3>{% for note in m.notes %}<p>{{ note }}</p>{% endfor %}
-<h3>Suggestions</h3>{% for tip in m.tips %}<p>{{ tip }}</p>{% endfor %}
-<a class="button outline" href="data:application/pdf;base64,{{ download }}" download="job-match.pdf">Download job match PDF</a></section>{% endif %}

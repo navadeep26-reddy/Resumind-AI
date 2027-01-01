@@ -77,6 +77,7 @@ def render_review(item, *, new=False, original_pdf=None, preview_error=None, ori
         review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
         if original_data is not None:
             review_state.remember_original(item, original_data, original_kind)
+            review_state.state()["analyzed"] = {k:item[k] for k in ("text","filename","key")}
     from analyzer.editor import recommendations
     edits = recommendations(item["text"])
     preview = corrected = verified = None
