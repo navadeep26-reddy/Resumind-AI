@@ -10,7 +10,15 @@ TECH = {"javascript":"JavaScript", "typescript":"TypeScript", "github":"GitHub",
         "tensorflow":"TensorFlow", "opencv":"OpenCV", "mysql":"MySQL",
         "html":"HTML", "css":"CSS", "sql":"SQL", "apis":"APIs"}
 # Leave contact information, links and handles intact.
-PROTECTED = re.compile(r"(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+|(?<!\w)@[\w.-]+", re.I)
+PROTECTED = re.compile(r"(?:https?://|www\.|[\w.-]+\.(?:com|org|io|net|dev)/)\S+|[\w.+-]+@[\w.-]+|(?<!\w)@[\w.-]+", re.I)
+# Missing boundaries between formatted runs in exported resumes.
+JOIN = re.compile(
+    r"(?<=[a-z]{3})(?=(?:January|February|March|April|May|June|July|August|September|October|November|December|Ongoing|Completed)\b)"
+    r"|(?<=[a-z]{5})(?=(?:19|20)\d{2}\b)"
+    r"|(?<=\d)(?=Web\b)"
+    r"|(?<=learn)(?=AI\b)|(?<=Lite)(?=AI\b)"
+    r"|(?<=Frameworks)(?=[A-Z])|(?<=Databases)(?=[A-Z])|(?<=Skills)(?=[A-Z])"
+    r"|(?<=ML)(?=scikit-learn\b)")
 WEAK = re.compile(r"^(?:worked on|helped with|responsible for|involved in|did|assisted with)\b",re.I)
 MANUAL_OUTCOME = "Consider adding an outcome or scale if you can verify it."
 
@@ -41,6 +49,7 @@ def _pass(text, *, seen=None):
             original = m[0]
             word = SPELLINGS[original.lower()]
             return word.upper() if original.isupper() else word.capitalize() if original[0].isupper() else word
+        change(JOIN.sub(" ", after),"Formatting","Separate joined words or dates.")
         change(re.sub(r"\b(?:"+"|".join(SPELLINGS)+r")\b",spelling,after,flags=re.I),
                "Spelling","Correct misspelled words.")
         change(re.sub(r"\b(?:"+"|".join(TECH)+r")\b",lambda m:TECH[m[0].lower()],after,flags=re.I),

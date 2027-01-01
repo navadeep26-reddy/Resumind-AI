@@ -33,12 +33,18 @@ def compact(text):
     return " ".join(text.split())
 
 
-def check_file(blob, kind, original, targets):
+def check_file(blob, kind, original, targets, spacing_targets=(), confirmed_targets=None):
     text, meta = extract(blob, kind)
     remaining = issues(text)
     normalized = compact(text)
-    missing = [value for value, count in targets.items()
-               if normalized.count(value) < count]
+    unspaced = "".join(text.split())
+    missing = []
+    for value, count in targets.items():
+        haystack, needle = ((unspaced, "".join(value.split()))
+                            if value in spacing_targets else (normalized, value))
+        shortfall = count - haystack.count(needle)
+        if shortfall > (confirmed_targets or {}).get(value, 0):
+            missing.append(value)
     unresolved = original & remaining
     # Missing text is not proof that a correction succeeded.
     return dict(original=original.total(), resolved=None if missing else (original-unresolved).total(),
@@ -47,7 +53,7 @@ def check_file(blob, kind, original, targets):
                                             for a, b in list(remaining)[:5]])
 
 
-def render_pair(data, kind, edits, resize, indent, want_pdf, retry_words=()):
+def render_pair(data, kind, edits, resize, indent, want_pdf, retry_words=(), evidence=None):
     native = {k:v for k,v in edits.items() if not k.startswith("scan")}
     scans = {k:v for k,v in edits.items() if k.startswith("scan")}
     source = export_review(data, kind, native, resize, indent)
@@ -55,7 +61,7 @@ def render_pair(data, kind, edits, resize, indent, want_pdf, retry_words=()):
         return {"docx":source}
     pdf = convert_word(source) if kind == "docx" else source
     if scans:
-        pdf = scan_words(pdf, scans, retry_words)
+        pdf = scan_words(pdf, scans, retry_words, evidence=evidence)
     word = source if kind == "docx" and not scans else page_docx(pdf)
     return {"pdf":pdf, "docx":word}
 
@@ -74,6 +80,7 @@ def verify(data, kind, text, edits, resize, indent, want_pdf=True):
         raise ResumeError("Choose up to 1,000 nonempty replacements.")
     original = issues(text)
     targets = Counter(compact(v) for v in edits.values())
+    spacing_targets = set()
     accepted = {}
     scan_targets = {compact(v) for k,v in edits.items() if k.startswith("scan")}
     edited_text = []
@@ -84,10 +91,17 @@ def verify(data, kind, text, edits, resize, indent, want_pdf=True):
             if key.isdecimal() and int(key) < len(rows):
                 before = rows[int(key)]["text"]
                 edited_text.append(compact(before))
+                if (compact(before) != compact(value) and
+                        "".join(before.split()) == "".join(value.split())):
+                    spacing_targets.add(compact(value))
                 if counts[before] == 1 and issues(before) and not issues(value) and before != value:
                     accepted[before] = value
     # Another occurrence of the replacement elsewhere is not proof of an edit.
     original_text = compact(text)
+    source_unspaced = "".join(text.split())
+    for target in scan_targets:
+        if target not in original_text and "".join(target.split()) in source_unspaced:
+            spacing_targets.add(target)
     for target in targets:
         removed = sum(old.count(target) for old in edited_text)
         targets[target] += max(0, original_text.count(target) - removed)
@@ -96,8 +110,11 @@ def verify(data, kind, text, edits, resize, indent, want_pdf=True):
     source, changes = data, edits
     retry_words = set()
     for attempt in range(1, 4):
+        confirmed_targets = Counter()
+        evidence = []
         try:
-            files = render_pair(source, kind, changes, resize, indent, want_pdf, retry_words)
+            files = render_pair(source, kind, changes, resize, indent, want_pdf,
+                                retry_words, evidence)
         except (ResumeError, ValueError) as exc:
             if best:
                 break
@@ -106,10 +123,17 @@ def verify(data, kind, text, edits, resize, indent, want_pdf=True):
             warning = str(exc)
         else:
             warning = None
+            for _, before, value, *_ in evidence:
+                if (compact(before) != compact(value) and
+                        "".join(before.split()) == "".join(value.split())):
+                    # A verified spacing edit can be missing from OCR's new
+                    # text layer even though scan_words applied it at its box.
+                    confirmed_targets[compact(value)] += 1
         reports = {}
         for fmt, blob in files.items():
             try:
-                reports[fmt] = check_file(blob, fmt, original, targets)
+                reports[fmt] = check_file(blob, fmt, original, targets,
+                                          spacing_targets, confirmed_targets)
             except (ResumeError, OcrUnavailable):
                 reports[fmt] = dict(original=original.total(), resolved=None, remaining=None,
                                     missing=[], examples=[], error="Could not read this export. Check it manually.")

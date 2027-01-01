@@ -3,8 +3,10 @@ import unittest
 
 from docx import Document
 from docx.shared import Inches
+from PIL import Image
 
 from analyzer.scans import scan_words, page_docx, pdf, ResumeError
+from analyzer.raster import gap_plan
 
 
 def samples():
@@ -24,6 +26,12 @@ def samples():
 
 
 class Scans(unittest.TestCase):
+    def test_overlapping_join_boundary_uses_safe_replacement(self):
+        chars = [(i*10,0,i*10+9,12) for i in range(10)]
+        chars[7] = (chars[6][2]-4,0,chars[6][2]+8,12)
+        word = {"text":"MedchalMay", "chars":chars, "bounds":(0,0,100,14)}
+        self.assertIsNone(gap_plan(Image.new("RGB",(140,40),"white"),word,[word],7))
+
     def test_local_change(self):
         data, _ = samples()
         words = scan_words(data)

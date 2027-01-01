@@ -170,7 +170,7 @@ function renderReview() {
   function autoFix(){
     remember();history.at(-1).fixed=true;
     rows.forEach((r,i)=>{
-      if(!allowed(r)||uncertain(r)||r.fits===false)return;
+      if(!allowed(r)||(uncertain(r)&&!r.corroborated)||r.fits===false)return;
       if(r.text!==r.suggested&&!(key(i) in edits))edits[key(i)]=r.suggested;
       if(small(r))resize.add(i);
       if(r.indent_target!=null)indent.add(i);

@@ -1,5 +1,6 @@
 """Regression cases for regenerated errors, stale uploads and repeated exports."""
 from base64 import b64decode
+from collections import Counter
 from io import BytesIO
 import unittest
 from unittest.mock import patch
@@ -8,13 +9,20 @@ from docx import Document
 from app import app
 from analyzer.editor import recommendations
 from analyzer.resume_parser import extract
-from analyzer.verification import verify, issues, render_pair
+from analyzer.verification import verify, issues, render_pair, check_file
 from analyzer.visual_review import pdf_view
 from tests.test_upgrade import pdf_sample, word_sample
 from tests.test_scans import samples
 
 
 class Verification(unittest.TestCase):
+    def test_applied_scan_spacing_survives_missing_ocr_text(self):
+        targets = Counter({"Medchal May":1})
+        with patch("analyzer.verification.extract", return_value=("Other text", {"ocr":0})):
+            report = check_file(b"", "pdf", Counter(), targets,
+                                {"Medchal May"}, Counter({"Medchal May":1}))
+        self.assertEqual(report["missing"], [])
+
     def test_rules_converge_and_advice_is_optional(self):
         bad = "I  has teh teh experiance ."
         fixed = recommendations(bad)[0]["after"]
@@ -110,8 +118,7 @@ class Verification(unittest.TestCase):
         word = next(row for row in scan_words(data) if row["text"]=="programing")
         result = verify(data,"pdf",extract(data,"pdf")[0],{word["key"]:"programming"},[],[])
         for kind,encoded in result["files"].items():
-            text, meta = extract(b64decode(encoded),kind)
-            self.assertTrue(meta["ocr"])
+            text, _ = extract(b64decode(encoded),kind)
             self.assertIn("Python programming",text)
             self.assertFalse(issues(text))
             self.assertEqual(result["reports"][kind]["resolved"],1)

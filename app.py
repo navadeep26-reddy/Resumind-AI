@@ -262,7 +262,7 @@ def correction_payload(data, kind, name, *, replace=False):
             words = scan_words(data if kind == "pdf" else render_pdf)
             check_rows(words)
             for word in words:
-                word["fits"] = bool(replacement_size(word["suggested"], word["aspect"], 1))
+                word["fits"] = word["spacing"] or bool(replacement_size(word["suggested"], word["aspect"], 1))
             view["image_based"] = bool(words)
             view["rows"].extend(words)
     # Include report-level suggestions that could not be matched to visible rows.

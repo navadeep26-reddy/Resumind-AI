@@ -147,8 +147,9 @@ def read_pdf(data, meta):
             if any(min(a[3], b[3])-max(a[1], b[1]) > 30 for a in left for b in right):
                 meta["columns"] = True
             area = page.rect.get_area()
-            scan = bool(raw) and any(pymupdf.Rect(i["bbox"]).get_area() > area * .25
-                       for i in page.get_image_info())
+            images = page.get_image_info()
+            scan = bool(raw) and (any(pymupdf.Rect(i["bbox"]).get_area() > area * .25
+                       for i in images) or (len(raw)<32 and bool(images)))
             sparse = len(raw.split()) < 35
             artifacts = raw.count("\ufffd") > len(raw) * .03
             shapes = bool(raw) and sparse and len(page.get_bboxlog()) > 60
