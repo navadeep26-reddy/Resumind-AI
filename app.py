@@ -4,7 +4,7 @@ from base64 import b64encode, b64decode
 from pathlib import Path
 from threading import Lock
 
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, abort, redirect, render_template, request, url_for, make_response
 
 from analyzer.ocr import OcrUnavailable
 from analyzer.resume_parser import ResumeError, extract
@@ -19,6 +19,25 @@ app.config.update(MAX_CONTENT_LENGTH=LIMIT + 256 * 1024, SEND_FILE_MAX_AGE_DEFAU
 parse_lock = Lock()
 workspace.install(app, parse_lock)
 review_state.install_reviews(app)
+
+
+@app.get("/robots.txt")
+def robots_txt():
+    response = make_response("User-agent: *\nAllow: /\nSitemap: https://resumind-ai-production.up.railway.app/sitemap.xml\n")
+    response.mimetype = "text/plain"
+    return response
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    response = make_response(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        '<url><loc>https://resumind-ai-production.up.railway.app/</loc></url>'
+        '</urlset>'
+    )
+    response.mimetype = "application/xml"
+    return response
 
 
 @app.url_defaults

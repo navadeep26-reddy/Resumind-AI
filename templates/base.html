@@ -5,6 +5,14 @@
 <meta name="csrf" content="{{ csrf }}">
 <link rel="icon" href="{{ url_for('static',filename='images/logo.svg') }}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Resumind AI helps you review resumes, find matching job roles, and see which skills to build next.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://resumind-ai-production.up.railway.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Resumind AI">
+<meta property="og:title" content="Resumind AI · Resume Analyzer and Job Matcher">
+<meta property="og:description" content="Review your resume, explore matching job roles, and find skills to learn next.">
+<meta property="og:url" content="https://resumind-ai-production.up.railway.app/">
 <title>{% block title %}Resumind AI · Resume review{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}">
 <link rel="stylesheet" href="{{ url_for('static',filename='css/workspace.css') }}">
