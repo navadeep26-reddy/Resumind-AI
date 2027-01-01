@@ -14,7 +14,7 @@ Analyze. Improve. Get Hired.
 ![Docker](https://img.shields.io/badge/Docker-Deployment-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-[Live demo](https://resumind-ai-production.up.railway.app/) · [Features](#features) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
+[Live demo](https://resumind-ai-production.up.railway.app/) · [Screenshots](#dashboard-screenshots) · [Features](#features) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
 
 </div>
 
@@ -25,6 +25,16 @@ Resumind AI is a Python/Flask career preparation application for analyzing PDF a
 Try the [Resumind AI portfolio demo on Railway](https://resumind-ai-production.up.railway.app/). Upload a sample PDF or DOCX (up to 10 MB) to see the resume score, ATS feedback, and downloadable report. You can also try the Resume Builder and Job Matcher from the sidebar.
 
 Use sample resumes without personal information. Guest history and edits may disappear when the service restarts, so download any reports or documents you want to keep.
+
+## Dashboard screenshots
+
+**Guest dashboard before a resume review**
+
+![Resumind AI dashboard showing quick links, suggested roles, and empty score history](docs/screenshots/dashboard-guest.jpg)
+
+**Dashboard after analyzing a synthetic sample resume**
+
+![Resumind AI dashboard showing a resume score, ATS estimate, suggested roles, and next steps](docs/screenshots/dashboard-review.jpg)
 
 ## Features
 
