@@ -14,7 +14,7 @@ Analyze. Improve. Get Hired.
 ![Docker](https://img.shields.io/badge/Docker-Deployment-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-[Live demo](https://resumind-ai-production.up.railway.app/) · [Screenshots](#dashboard-screenshots) · [Features](#features) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
+[Live demo](https://resumind-ai-production.up.railway.app/) · [Screenshots](#screenshots) · [Features](#features) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
 
 </div>
 
@@ -26,7 +26,9 @@ Try the [Resumind AI portfolio demo on Railway](https://resumind-ai-production.u
 
 Use sample resumes without personal information. Guest history and edits may disappear when the service restarts, so download any reports or documents you want to keep.
 
-## Dashboard screenshots
+## Screenshots
+
+### Dashboard
 
 **Guest dashboard before a resume review**
 
@@ -35,6 +37,18 @@ Use sample resumes without personal information. Guest history and edits may dis
 **Dashboard after analyzing a synthetic sample resume**
 
 ![Resumind AI dashboard showing a resume score, ATS estimate, suggested roles, and next steps](docs/screenshots/dashboard-review.jpg)
+
+### Resume Analyzer
+
+![Resume Analyzer results for a sample resume, showing the resume score and ATS compatibility estimate](docs/screenshots/resume-analyzer.jpg)
+
+### Resume Builder
+
+![Resume Builder with editing controls and an A4 preview of a built-in sample](docs/screenshots/resume-builder.jpg)
+
+### Job Matcher
+
+![Job Matcher showing suggested roles, match percentages, and skills to learn](docs/screenshots/job-matcher.jpg)
 
 ## Features
 
