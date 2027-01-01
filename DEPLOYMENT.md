@@ -1,6 +1,6 @@
 # Resumind AI deployment
 
-This repository supports one small Linux Docker service behind an HTTPS proxy. Local Windows development still uses python app.py. For hosting, the Dockerfile starts Gunicorn with wsgi:app. The hosted entry point requires configuration and uses HTTPS-only session cookies.
+This repository supports one small Linux Docker service behind an HTTPS proxy. Local Windows development still uses python app.py. For hosting, the Dockerfile starts Gunicorn with wsgi:app. The hosted entry point requires configuration and uses HTTPS-only session cookies. The Dockerfile installs headless LibreOffice Writer and Liberation/DejaVu fonts; no desktop UI is required. DOCX rendering may vary with fonts.
 
 ## Build and smoke test
 
@@ -30,12 +30,12 @@ docker rm resumind-check
 ## Launch checks
 
 - Run python -m unittest discover -s tests -v in a test checkout with requirements-prod.txt and an Arial-compatible arial.ttf available to Pillow.
-- Test both fresh and returning sessions over HTTPS. Verify all four pages, a native PDF, a scanned PDF, DOCX import, editing, exports, matching and sign-out.
-- Save a synthetic review with consent, restart the service and confirm the same account can retrieve it and another account cannot. Guest work is in process memory and expires after inactivity, eviction or restart. Browser-local drafts can remain on the device.
+- Test both fresh and returning sessions over HTTPS. Verify dashboard, analyzer, builder, correction studio and matcher on desktop/mobile. Test native PDF and scanned PDF; DOCX upload, review handoff, original preview, selection, clean PDF/DOCX export; job description and resume-only matching; print preview and sign-out.
+- Save a synthetic review with consent, restart the service and confirm the same account can retrieve it and another account cannot. Guest work is in process memory and expires after inactivity, eviction or restart. Uploaded originals for correction are session-bound and retained in a 40 MiB shared in-memory cache for at most 15 minutes. The cache is not durable. Browser-local drafts can remain on the device.
 - Monitor memory, request latency, error rates and disk use. Confirm backups before enabling public access. Keep a previous image and database snapshot for rollback. Drain traffic before reverting the image and verify database compatibility before restoring any snapshot.
 
 Do not scale out with the current SQLite and in-memory guest state. Move durable records and transient workspaces to shared services before adding replicas.
 
 ## Free Render portfolio demo
 
-Use the repository's render.yaml as a Render Blueprint. It creates one free Docker web service in Singapore, no paid disk or database, and generates the secret automatically. The runtime uses RENDER_EXTERNAL_HOSTNAME for host validation. Demo mode is guest-only, disables account endpoints and rotates session signing keys on restart. Show sample resumes only. No durable history is promised. Free services may sleep after 15 minutes of inactivity. The actual build and memory limits must be verified after the first deploy.
+Use the repository's render.yaml as a Render Blueprint. It creates one free Docker web service in Singapore, no paid disk or database, and generates the secret automatically. The runtime uses RENDER_EXTERNAL_HOSTNAME for host validation. Demo mode is guest-only, disables account endpoints and rotates session signing keys on restart. Show sample resumes only. No durable history is promised. Free services may sleep after 15 minutes of inactivity. The actual container build and free service memory limits must be verified after the first deploy, particularly OCR and LibreOffice conversion under concurrent requests. Only synthetic resumes should be used for the free portfolio demo.

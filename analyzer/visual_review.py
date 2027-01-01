@@ -16,6 +16,8 @@ from .resume_parser import pymupdf as pdf, ResumeError
 def pdf_view(data):
     pages, lines = [], []
     with pdf.open(stream=data, filetype='pdf') as doc:
+        if doc.needs_pass or len(doc) > 30:
+            raise ResumeError("Visual review supports unlocked documents up to 30 pages.")
         for page in doc:
             w, h = page.rect.width, page.rect.height
             scale = min(1350, 5600 / len(doc) ** .5) / max(w, h)
@@ -92,7 +94,8 @@ def word_view(data):
             indent = inherited(p.style,"paragraph_format","left_indent")
         row = dict(text="".join(s["text"] for s in runs),runs=runs,align=align,
             sizes=sorted({s["size"] for s in runs if s["size"]}),left=pts(indent,0),
-            after=pts(fmt.space_after,5),tips=[],style=p.style.name)
+            after=pts(fmt.space_after,5),tips=[],style=p.style.name,
+            editable=not bool(p._p.xpath(".//w:tab | .//w:br | .//w:fldChar | .//w:drawing")))
         rows.append(row)
         return len(rows)-1
 
@@ -211,6 +214,33 @@ def _plan_line(page, line, value, spans_on_page, fonts):
             raise ResumeError(f"Correction would overflow page {page.number+1} near “{new[:35]}”. Deselect it or edit the Word original.")
         writes.append((origin,new,alias,buf,size,scale,pdf.sRGB_to_pdf(span["color"])))
     return strips, writes
+
+
+def pdf_edit_eligibility(data, rows):
+    """Flag only replacements that pass the same layout checks as export."""
+    fonts = {}
+    index = 0
+    with pdf.open(stream=data, filetype="pdf") as doc:
+        for page in doc:
+            lines = [line for block in page.get_text("dict", flags=0)["blocks"]
+                     for line in block.get("lines", [])
+                     if any(s["text"].strip() for s in line["spans"])]
+            spans = [span for line in lines for span in line["spans"]]
+            pending = any(mark.type[1] == "Redact" for mark in page.annots())
+            for line in lines:
+                row = rows[index]
+                index += 1
+                row["editable"] = False
+                if row["suggested"] == row["text"]:
+                    continue
+                try:
+                    if pending:
+                        raise ResumeError("Resolve pending redactions in the original before editing.")
+                    _plan_line(page, line, row["suggested"], spans, fonts)
+                    row["editable"] = True
+                except ResumeError as exc:
+                    row["advice"].append(str(exc))
+    return rows
 
 
 def correct_pdf(data, edits, *, skipped=None):

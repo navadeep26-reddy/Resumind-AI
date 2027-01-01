@@ -18,6 +18,47 @@ from analyzer.documents import STYLES
 
 TEMP = OrderedDict()
 LOCK = RLock()
+# Keep only the latest uploaded original per workspace, in bounded memory.
+# Never write original resumes to SQLite or include them in the session cookie.
+ORIGINALS = OrderedDict()
+ORIGINAL_TTL = 900
+ORIGINAL_BUDGET = 40 * 1024**2
+
+
+def _prune_originals(now):
+    for owner, item in list(ORIGINALS.items()):
+        if now - item["at"] >= ORIGINAL_TTL or owner not in TEMP:
+            ORIGINALS.pop(owner, None)
+
+
+def remember_original(item, data, kind):
+    state()
+    owner = session["workspace"]
+    token = secrets.token_urlsafe(24)
+    with LOCK:
+        now = monotonic()
+        _prune_originals(now)
+        ORIGINALS.pop(owner, None)
+        while ORIGINALS and sum(len(x["data"]) for x in ORIGINALS.values()) + len(data) > ORIGINAL_BUDGET:
+            ORIGINALS.popitem(last=False)
+        ORIGINALS[owner] = dict(token=token, data=data, kind=kind,
+                                name=item["filename"], at=now, key=item["key"])
+        item["original_token"] = token
+    return token
+
+
+def original(token=None):
+    owner = session.get("workspace")
+    with LOCK:
+        _prune_originals(monotonic())
+        item = ORIGINALS.get(owner)
+        work = TEMP.get(owner)
+        current_item = work.get("current") if work else None
+        if (not item or not current_item or current_item.get("original_token") != item["token"]
+                or (token is not None and (not token.isascii() or not secrets.compare_digest(token, item["token"])))):
+            return None
+        return item
+
 TEXT_META = dict(kind="text",ocr=0,blank=0,pages=None,tables=None,columns=None)
 
 
@@ -32,12 +73,14 @@ def state():
         item["at"] = now
         if len(TEMP)>24:
             TEMP.popitem(last=False)
+        _prune_originals(now)
         return item
 
 
 def forget():
     with LOCK:
         TEMP.pop(session.get("workspace"),None)
+        ORIGINALS.pop(session.get("workspace"), None)
 
 
 def make_review(text,name,meta=None,day=None):
@@ -78,6 +121,8 @@ def current():
 
 def remember(item, pdf, save):
     work = state()
+    with LOCK:
+        ORIGINALS.pop(session.get("workspace"), None)
     if save and g.user:
         key = store("resume",item['filename'],item['a']['score'],item['ats']['score'],
                     item['a']['count'],item['text'],pdf)

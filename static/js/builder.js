@@ -43,7 +43,33 @@ const exampleRows = [
   ['Achievements', 'Presented the library project at the campus technology showcase.']
 ];
 const previewLabel = paper.parentElement.querySelector('.eyebrow');
+const printPages=$('#print-pages'), printStatus=$('#print-status'), printButton=$('#print-preview');
+let previewRequest;
+function resetPrint(){
+  if(previewRequest) previewRequest.abort();
+  printPages.hidden=true; paper.hidden=false; printStatus.textContent='';
+  printButton.disabled=false; printButton.textContent='Print preview';
+}
+printButton.onclick=async()=>{
+  if(!printPages.hidden){resetPrint();return;}
+  if(free)toggle();
+  sync();
+  if(!raw.value.trim()) return toast('Enter your own resume content first.');
+  previewRequest=new AbortController();const signal=previewRequest.signal;
+  printButton.disabled=true; printStatus.textContent='Rendering the exported PDF…';
+  try{
+    const data=new FormData($('#builder'));
+    const response=await fetch('/workspace/builder-preview',{method:'POST',body:data,signal,headers:{'X-CSRF-Token':csrfToken}});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||'Print preview unavailable.');
+    printPages.replaceChildren();
+    result.pages.forEach((src,i)=>{const img=document.createElement('img');img.src='data:image/png;base64,'+src;img.alt='Exported resume page '+(i+1);printPages.append(img);});
+    paper.hidden=true;printPages.hidden=false;printStatus.textContent='PDF export preview · '+result.pages.length+' page(s)';printButton.textContent='Live preview';
+  }catch(error){if(!signal.aborted)printStatus.textContent=error.message;}
+  finally{if(!signal.aborted)printButton.disabled=false;}
+};
 function draw(rows){
+  resetPrint();
   const sample = !rows.some(([,content])=>content.trim());
   if (sample) rows = exampleRows;
   if (previewLabel) previewLabel.textContent = sample

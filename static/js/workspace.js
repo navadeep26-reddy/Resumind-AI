@@ -137,7 +137,15 @@ if($('#matchform')){
       control.required=!box.hidden;
     }
   }
-  chooseSource();
+  function chooseMode(){
+    const compare=form.elements.mode.value==='description';
+    $('#jd-fields').hidden=!compare;
+    $('#jd-fields').querySelectorAll('input,textarea').forEach(n=>n.disabled=!compare);
+    form.elements.jd.required=compare;
+    $('#match-submit span').textContent=compare?'Compare job':'Find roles';
+  }
+  chooseSource(); chooseMode();
+  form.querySelectorAll('[name=mode]').forEach(r=>r.onchange=chooseMode);
   $('#source').onchange=chooseSource;
   form.addEventListener('input',()=>{
     if($('#match-output'))$('#match-output').hidden=true;
@@ -145,7 +153,7 @@ if($('#matchform')){
   form.addEventListener('reset',()=>setTimeout(()=>{
     $('#source').value='upload';
     form.elements.text.value='';
-    chooseSource();
+    chooseSource(); chooseMode();
   },0));
   if($('#match-output'))$('#match-output').scrollIntoView({block:'start'});
 }

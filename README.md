@@ -2,7 +2,7 @@
 
 <img src="static/images/logo.svg" alt="Resumind AI logo" width="82">
 
-# Resumind AI 4.0
+# Resumind AI 5.0
 
 **Resume analysis, ATS evaluation, document correction & career matching**
 
@@ -24,11 +24,11 @@ Resumind AI is a Python/Flask career preparation application for analyzing PDF a
 
 | Module | Capabilities |
 | --- | --- |
-| Workspace dashboard | Resume history and progress summaries; guest and local account workflows. |
-| Resume Analyzer | PDF/DOCX extraction, OCR for scanned pages, resume score, ATS estimate, skill detection, original page preview and downloadable analysis report. |
-| Resume Correction | Spelling, basic grammar, wording, font-size, alignment and margin suggestions; visual review and supported edits with PDF/DOCX export. |
-| Resume Builder | Five resume styles, draft editing and PDF/DOCX export. |
-| Job Matcher | Compare against a job description or discover matching career roles from a resume without a job description; identify missing skills and keyword alignment. |
+| Workspace dashboard | Responsive score dashboard, ATS estimate, detected skills, improvement priorities, progress and role suggestions. |
+| Resume Analyzer | PDF/DOCX extraction, OCR for scanned pages, resume score, ATS estimate, evidence cards for actions and measured results, skill detection, original page preview and downloadable analysis report. |
+| Resume Correction | Original-document handoff without re-upload; spelling, grammar, wording, font-size, alignment and margin suggestions; marked page previews, correction filters, selection, corrected PDF preview and PDF/DOCX export. |
+| Resume Builder | Eight resume styles, sample resumes, draft editing, responsive live preview, exact rendered PDF print preview and PDF/DOCX export. |
+| Job Matcher | Two matching modes: rank up to eight relevant career roles from the resume alone or compare with a supplied job description; see matched/missing skills and practice projects. |
 
 The current sidebar focuses on these workflows. Additional workspace routes implement career exploration, skill-gap analysis, interview practice, cover letters, application tracking, saved resumes and progress analytics.
 
@@ -36,9 +36,10 @@ The current sidebar focuses on these workflows. Additional workspace routes impl
 
 1. Upload a PDF or DOCX and preview the original pages.
 2. Analyze the resume to see its score, ATS checks and suggested improvements.
-3. Open **Review corrections** to compare the recommendations with the original PDF and inspect layout and margins.
-4. Use **Apply all & download corrected PDF** on the original analysis page when a clean, safely edited copy is available. No second upload is required for eligible automatic edits.
-5. Review manual suggestions separately. Automatic PDF correction only applies changes that fit the existing layout and available fonts. Scanned text, unsupported fonts and edits that do not fit may require manual correction. Word preview requires LibreOffice, and rendering can differ from Microsoft Word.
+3. Open **Review corrections** to go directly to Resume Correction. The original uploaded PDF or Word document is loaded from your temporary session, with the real page layout and recommended edits.
+4. Filter wording, layout and manual suggestions; select marked lines, choose individual eligible edits or select all. Preview the corrected PDF before downloading.
+5. Use **Apply all & download PDF** to download a clean copy without re-uploading. DOCX originals also support corrected Word export. Review manual suggestions separately: PDF edits must fit the original text spans and fonts. Scanned text or incompatible fonts may need manual edits. Word page rendering uses LibreOffice and may differ from Microsoft Word if fonts or pagination differ.
+6. The original document is retained only in memory for up to 15 minutes (subject to a shared 40 MiB cache, replacement or restart). Expired originals require re-upload; saved analyses contain text and the report, not the original uploaded file.
 
 ## Technical skills
 
@@ -68,7 +69,7 @@ Direct dependencies below match the pinned versions in [requirements.txt](requir
 | scikit-learn | 1.9.1 | Windows-only fallback for the MSVC runtime; the matcher itself uses custom Python TF-IDF |
 | Gunicorn | 27.0.1 | Production WSGI server (production requirements only) |
 
-**Other components:** Jinja2 (via Flask), Python's built-in `sqlite3`, `re`, `math`, `collections` and `unittest`; bundled English Tesseract OCR language data (`tessdata/eng.traineddata`); separately installed LibreOffice Writer for DOCX previews.
+**Other components:** Jinja2 (via Flask), Python's built-in `sqlite3`, `re`, `math`, `collections` and `unittest`; bundled English Tesseract OCR language data (`tessdata/eng.traineddata`); LibreOffice Writer for DOCX previews and converted PDF exports (install on Windows; included by the Dockerfile).
 
 ## Architecture
 
@@ -141,19 +142,19 @@ Open http://127.0.0.1:5000/tools/dashboard or select the sidebar icon. Guest use
 
 ### Decisions and data
 
-- Account passwords use Werkzeug password hashing. Sessions expire after eight hours of inactivity or a server restart. Password changes invalidate prior sessions. A CSRF token accompanies signed-in POSTs and account forms. Use JavaScript for these forms. Use the local development server only.
+- Account passwords use Werkzeug password hashing. Sessions expire after eight hours of inactivity or a server restart. Password changes invalidate prior sessions. A CSRF token accompanies signed-in POSTs and account forms. Use JavaScript for these forms. Use the local development server locally; for hosted mode follow DEPLOYMENT.md.
 - The analyzer save checkbox stores extracted text, filename, analysis scores, skill counts and the PDF. The match save checkbox stores the job label, score and report. Interview saves contain the difficulty, category and score. Practice answers and uploaded binaries are not saved in SQLite. My Resumes lets you delete individual entries. Settings exports account data in JSON with base64 report files. Account deletion removes the database records and clears that account's draft and checklist in the current browser on redirect. Remove local site data on any other browsers manually.
 - Browser drafts and checklists are scoped by local user number. They remain accessible to someone with browser storage access. Guest drafts are shared within that browser profile. Avoid shared browser profiles and use Clear draft before leaving a public device.
 - The tracker saves your entries including notes. Status filters operate locally. CSV includes all applications. Upcoming reminders appear in the tracker when you open it. No notifications are sent externally.
 - The learning plan prioritizes required keywords. Its progress checkboxes and the career preparation checklists are browser-local. A detected skill does not prove experience. Role rankings use the overlap with five topics per role.
 - Job matching uses a two-document TF-IDF cosine similarity (weight 30), required and preferred skill coverage (40 and 10), years and degree level (10 each). Missing job criteria are excluded and remaining weights normalized. Unlabeled skills default to required. Explicit year mentions and degree names are approximations. The result is a keyword alignment measure, not an estimate of getting hired.
-- The builder exports five styles to A4 PDF and DOCX. The preview approximates formatting and does not simulate exact pagination. The editor uses a small spelling dictionary and pattern rules. Review its suggestions and all cover letter text before sharing. Use the resume review link or open /tools/improve.
+- The builder exports eight styles to A4 PDF and DOCX. Live editing approximates the page; **Print preview** renders the actual exported PDF including pagination. The editor uses a small spelling dictionary and pattern rules. Review its suggestions and all cover letter text before sharing. Use the resume review link or open /tools/improve.
 - Interview questions use a local bank. Scores reflect four writing checks worth 25 points each. Dictation is optional where supported. Browser speech recognition may use an external provider and asks for confirmation. Neither audio nor appearance contributes to scoring.
 - Charts read actual records. Resume comparison requires two saved analyses. Skill growth is the number of recognized keywords across documents, not an assessment of proficiency.
 
 ## How it works
 
-- GET / serves the upload form. POST /analyze returns the dashboard with a ReportLab PDF embedded for download. Builder drafts, learning checklists and theme preferences use browser local storage. Flask can temporarily spool larger uploads to disk during a request. Original uploaded files are discarded. Signed-in users can explicitly save extracted text and reviews. Treat downloaded reports as private.
+- GET / serves the upload form. POST /analyze returns the dashboard with a ReportLab PDF embedded for download. Builder drafts, learning checklists and theme preferences use browser local storage. Flask can temporarily spool larger uploads to disk during a request. The latest original upload stays temporarily in a session-bound, bounded in-memory cache for correction, expires after 15 minutes, and is not saved in SQLite. Signing out, replacement or process restart removes access. Signed-in users can explicitly save extracted text and reviews. Treat downloaded reports as private.
 - PyMuPDF reads PDF pages individually. Empty text, broken text encoding, substantial images or sparse pages with many shapes can trigger full-page English OCR at 300 DPI. A PDF can contain both digital and scanned pages. Verify names, dates and numbers in the extracted text. DOCX processing reads paragraphs, tables, text boxes, headers and footers, trying embedded raster images when no text is present.
 - The English model lives in tessdata/eng.traineddata. If missing, the first OCR request fetches it from the [official Tesseract fast model repository](https://github.com/tesseract-ocr/tessdata_fast) and verifies the expected SHA-256. No resume data is sent. The bundled model works offline. For offline setup keep the model in place. Windows installations missing the C++ runtime use the existing scikit-learn DLL directory.
 - To control memory, the parser serializes work, limits expanded Word packages to 80 MiB and OCR images to 26 megapixels. Resize oversized pages to A4 or Letter. Password-protected documents require an unlocked copy.
@@ -163,15 +164,23 @@ Open http://127.0.0.1:5000/tools/dashboard or select the sidebar icon. Guest use
 
 ## Deployment
 
-A Linux Docker deployment is configured using Gunicorn and the hosted entry point `wsgi.py`. The [Render Blueprint](render.yaml) defines a free portfolio demo service; demo mode is guest-only and does not promise durable history. Use synthetic resumes in public demos. No live deployment URL is assumed. The current Dockerfile does not install LibreOffice, so hosted DOCX layout previews require additional configuration. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration, health checks and hosting limitations.
+A Linux Docker deployment is configured using Gunicorn and the hosted entry point `wsgi.py`. The [Render Blueprint](render.yaml) defines a free portfolio demo service; demo mode is guest-only and does not promise durable history. Use synthetic resumes in public demos. No live deployment URL is assumed. The Dockerfile installs LibreOffice Writer and compatible fonts for hosted DOCX layout previews. Word fidelity depends on the available fonts. Verify container build, memory limits and the live service before public use. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration, health checks and hosting limitations.
 
 ## Tests
 
     .\.venv\Scripts\python.exe -m unittest discover -s tests -v
     .\.venv\Scripts\python.exe -m tests.browser_check
 
-The optional browser checks require Microsoft Edge at its standard Windows path. Tests use locally generated documents and Arial. No real resume is required.
+The suite includes session isolation, expiry, no-reupload PDF/DOCX handoff, corrected export, matcher modes and print-preview regression checks. The optional browser checks require Microsoft Edge at its standard Windows path. Tests use locally generated documents and Arial. No real resume is required.
 Run the additional workspace controls and layout checks with `.\.venv\Scripts\python.exe -m tests.ui_check`. Account and tracker tests use temporary SQLite files.
+
+For the optional cross-platform browser smoke test, start the app locally (install LibreOffice first) and run:
+
+    .\.venv\Scripts\python.exe -m pip install playwright
+    .\.venv\Scripts\python.exe -m playwright install chromium
+    .\.venv\Scripts\python.exe -m tests.browser_upgrade
+
+It uses synthetic documents and verifies the PDF/DOCX correction handoff, corrected preview and download, both matching modes, builder print preview and a 390 px mobile viewport.
 
 ## Author
 

@@ -71,10 +71,12 @@ def original_preview(data, edits, text, meta):
     return dict(pages=pages, layout=layout, margins=margins)
 
 
-def render_review(item, *, new=False, original_pdf=None, preview_error=None):
+def render_review(item, *, new=False, original_pdf=None, preview_error=None, original_data=None, original_kind=None):
     pdf = report(item["filename"], item["today"], item["a"], item["ats"], item["rec"])
     if new:
         review_state.remember(item, pdf, request.form.get("save") in {"1", "on"})
+        if original_data is not None:
+            review_state.remember_original(item, original_data, original_kind)
     from analyzer.editor import recommendations
     edits = recommendations(item["text"])
     preview = corrected = None
@@ -95,7 +97,7 @@ def render_review(item, *, new=False, original_pdf=None, preview_error=None):
     from flask import make_response
     response = make_response(render_template("results.html", pdf=b64encode(pdf).decode("ascii"),
         recommended_edits=edits, preview=preview, corrected_pdf=corrected, fresh_pdf=original_pdf is not None, preview_error=preview_error,
-        **item))
+        correction_token=item.get("original_token"), **item))
     response.cache_control.no_store = True
     return response
 
@@ -209,57 +211,126 @@ def check_resume_text():
     return response
 
 
+def correction_payload(data, kind, name):
+    from analyzer.visual_review import inspect, pdf_edit_eligibility
+    from analyzer.editor import check_rows, recommendations
+    text, meta = extract(data, kind)
+    if len(text) > 60000:
+        raise ResumeError("Choose a shorter resume (60,000 characters maximum).")
+    view = inspect(data, kind)
+    try:
+        notes = margin_report(data, kind, meta)
+    except Exception:
+        notes = ["Margins unavailable. Check the original document."]
+    check_rows(view["rows"])
+    preview_error = None
+    if kind == "pdf":
+        pdf_edit_eligibility(data, view["rows"])
+    else:
+        # Keep DOCX paragraph indices for export. Render the actual Word file,
+        # never substitute an HTML reconstruction of the document.
+        try:
+            from collections import Counter
+            rendered = inspect(preview_pdf(data, kind), "pdf")
+            view["pages"] = rendered["pages"]
+            by_text = {r["text"].strip(): r for r in rendered["rows"]}
+            counts = Counter(r["text"].strip() for r in rendered["rows"])
+            word_counts = Counter(r["text"].strip() for r in view["rows"])
+            for row in view["rows"]:
+                key = row["text"].strip()
+                if key and counts[key] == word_counts[key] == 1:
+                    position = by_text[key]
+                    row.update(page=position["page"], box=position["box"])
+        except Exception as exc:
+            preview_error = str(exc) if isinstance(exc, ValueError) else "Word preview unavailable. Export to PDF or install LibreOffice."
+            view["pages"] = []
+    if meta["columns"] or meta["tables"]:
+        notes.append("Possible columns or tables. Verify the reading order in the original document.")
+    if meta["ocr"]:
+        notes.append("Check names, numbers and spelling after OCR.")
+    # Include report-level suggestions that could not be matched to visible rows.
+    row_text = {r["text"].strip() for r in view["rows"]}
+    manual = [e for e in recommendations(text) if e["before"].strip() not in row_text]
+    return dict(name=name, text=text, notes=notes, view=view, manual_edits=manual,
+                scan_edits=manual if meta["ocr"] else [], preview_error=preview_error,
+                priorities=review_state.make_review(text, name, meta)["rec"]["tips"][:3])
+
+
+@app.get("/workspace/correction/current")
+def current_correction():
+    from flask import jsonify
+    item = review_state.original(request.args.get("review"))
+    if item is None:
+        return {"error": "The original upload has expired or was replaced. Please upload the original document again."}, 404
+    try:
+        with parse_lock:
+            payload = correction_payload(item["data"], item["kind"], item["name"])
+        payload["review_token"] = item["token"]
+        return jsonify(payload)
+    except (ResumeError, ValueError) as exc:
+        return {"error": str(exc)}, 400
+    except OcrUnavailable:
+        return {"error": "OCR unavailable. Try a searchable PDF or DOCX."}, 503
+    except Exception:
+        app.logger.exception("Correction handoff failed")
+        return {"error": "Unable to review this document. Try uploading the original again."}, 400
+
+
 @app.post("/workspace/correction")
 def correction():
     from flask import jsonify, send_file
     from io import BytesIO
     import json
-    from analyzer.visual_review import inspect, export_review
+    from analyzer.visual_review import export_review
 
-    upload = request.files.get("resume")
-    kind = Path(upload.filename or "").suffix.lower().lstrip(".") if upload else ""
-    if kind not in {"pdf", "docx"}:
-        return {"error": "Choose a PDF or DOCX resume."}, 400
-    data = upload.read(LIMIT + 1)
+    token = request.form.get("review")
+    if token:
+        item = review_state.original(token)
+        if item is None:
+            return {"error": "The original upload has expired or was replaced. Upload the document again."}, 404
+        data, kind, name = item["data"], item["kind"], item["name"]
+    else:
+        upload = request.files.get("resume")
+        kind = Path(upload.filename or "").suffix.lower().lstrip(".") if upload else ""
+        if kind not in {"pdf", "docx"}:
+            return {"error": "Choose a PDF or DOCX resume."}, 400
+        data = upload.read(LIMIT + 1)
+        name = Path(upload.filename.replace("\\", "/")).name
     if len(data) > LIMIT:
         return {"error": "Choose a resume up to 10 MiB."}, 413
     try:
         with parse_lock:
-            text, meta = extract(data, kind)
-            if len(text) > 60000:
-                return {"error": "Choose a shorter resume (60,000 characters maximum)."}, 400
             if "edits" in request.form:
                 edits = json.loads(request.form["edits"])
                 if not isinstance(edits,dict) or not all(isinstance(v,str) for v in edits.values()):
                     return {"error":"Invalid edits."},400
-                result = export_review(data,kind,edits,json.loads(request.form.get("resize","[]")))
-                response = send_file(BytesIO(result),as_attachment=True,
-                                     download_name="resume-corrected."+kind)
-                response.cache_control.no_store = True
-                return response
-            view = inspect(data,kind)
-            try:
-                notes = margin_report(data, kind, meta)
-            except Exception:
-                notes = ["Margins unavailable. Check the original document."]
-    except ResumeError as exc:
+                resize = json.loads(request.form.get("resize","[]"))
+                # Validate parsing and limits even for direct upload export requests.
+                text, _ = extract(data, kind)
+                if len(text) > 60000:
+                    raise ResumeError("Choose a shorter resume (60,000 characters maximum).")
+                result = export_review(data, kind, edits, resize)
+                output_kind = request.form.get("format", kind)
+                if output_kind not in {kind, "pdf"}:
+                    raise ResumeError("Invalid export format.")
+                if kind == "docx" and output_kind == "pdf":
+                    result = preview_pdf(result, "docx")
+                if request.form.get("preview") == "1":
+                    if output_kind != "pdf":
+                        raise ResumeError("Preview requires a PDF rendering.")
+                    from analyzer.visual_review import pdf_view
+                    return jsonify(pages=pdf_view(result)["pages"])
+                return send_file(BytesIO(result), as_attachment=True,
+                                 download_name="resume-corrected."+output_kind)
+            payload = correction_payload(data, kind, name)
+        return jsonify(payload)
+    except (ResumeError, ValueError) as exc:
         return {"error": str(exc)}, 400
     except OcrUnavailable:
         return {"error": "OCR unavailable. Try a searchable PDF or DOCX."}, 503
     except Exception:
         app.logger.exception("Document preview failed")
         return {"error":"Cannot preview this document. Try a searchable PDF."},400
-    if meta["columns"] or meta["tables"]:
-        notes.append("Possible columns or tables. Verify the reading order in the extracted text.")
-    if meta["ocr"]:
-        notes.append("Check names, numbers and spelling after OCR.")
-    from analyzer.editor import check_rows, recommendations
-    check_rows(view["rows"])
-    scan_edits = recommendations(text) if meta["ocr"] else []
-    priorities = review_state.make_review(text, upload.filename, meta)["rec"]["tips"][:3]
-    response = jsonify(text=text, notes=notes, view=view, scan_edits=scan_edits, priorities=priorities)
-    response.cache_control.no_store = True
-    return response
 
 
 @app.post("/analyze")
@@ -296,7 +367,7 @@ def analyze():
             app.logger.exception("Word preview conversion failed")
             preview_error = "Word preview unavailable. Try exporting your resume as PDF."
     return render_review(review_state.make_review(text, name, meta), new=True,
-                         original_pdf=original_pdf, preview_error=preview_error)
+                         original_pdf=original_pdf, preview_error=preview_error, original_data=data, original_kind=kind)
 
 
 @app.post("/workspace/analyze")

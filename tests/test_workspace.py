@@ -97,7 +97,7 @@ class Workspace(unittest.TestCase):
         for expected in [b'comparison',b'3 skills',b'Acme',b'Technical',b'Saved']:
             self.assertIn(expected,data)
         self.assertEqual(len(self.a.get('/account/export').json['records']),4)
-        self.assertIn(b'Latest resume',self.a.get('/tools/dashboard').data)
+        self.assertIn(b'Latest analysis',self.a.get('/tools/dashboard').data)
 
     def test_routes(self):
         from workspace import NAV
@@ -189,10 +189,9 @@ class Workspace(unittest.TestCase):
         result = self.post(self.a,'/analyze',resume=(BytesIO(data),'resume.pdf'))
         self.assertIn(b'id="apply-all-pdf"',result.data)
         self.assertIn(b'id="open-review"',result.data)
-        self.assertIn(b'id="review-apply"',result.data)
-        self.assertIn(b'data-target="edit-1"',result.data)
-        self.assertEqual(result.data.count(b'alt="Original PDF page '),2)
-        self.assertNotIn(b'id="pdf-review"',self.a.get('/?report=1').data)
+        self.assertIn(b'tab=correction',result.data)
+        self.assertEqual(result.data.count(b'alt="Uploaded resume page '),2)
+        self.assertNotIn(b'id="pdf-review"',result.data)
         self.assertTrue(result.cache_control.no_store)
         blob = re.search(rb'id="corrected-pdf-data">([^<]+)',result.data)[1]
         with pymupdf.open(stream=base64.b64decode(blob),filetype='pdf') as corrected:
@@ -228,8 +227,10 @@ class Workspace(unittest.TestCase):
 
     def test_resume_only_roles(self):
         url = "/tools/matcher"
-        for key in ('jd','company','role'):
-            self.assertNotIn(f'name="{key}"'.encode(), self.a.get(url).data)
+        page = self.a.get(url).data
+        self.assertIn(b'name="mode"', page)
+        self.assertIn(b'name="jd"', page)
+        self.assertIn(b'id="jd-fields" hidden', page)
         result = self.post(self.a,url,source="paste",text="Python Flask SQL Git Pytest")
         self.assertIn(b"1. Python Developer", result.data)
         self.assertIn(b"100%", result.data)

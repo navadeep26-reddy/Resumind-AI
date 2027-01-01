@@ -1,11 +1,25 @@
 <div class="heading welcome">
 <h1>{{ 'Welcome back, '+user.name if user else 'Welcome to Resumind AI' }}</h1>
 <p>{{ 'Your latest review and what to work on next.' if review else 'Start with a resume to get a score and personalized next steps.' }}</p></div>
+{% if review %}
+<div class="dashboard-metrics">
+<section class="card dashboard-kpi"><small>Resume score</small><strong>{{ review.a.score }}<span>/100</span></strong><div class="bar"><i style="width:{{ review.a.score }}%"></i></div></section>
+<section class="card dashboard-kpi"><small>ATS estimate</small><strong>{{ review.ats.score }}<span>/100</span></strong><div class="bar"><i style="width:{{ review.ats.score }}%"></i></div></section>
+<section class="card dashboard-kpi"><small>Detected skills</small><strong>{{ review.a.count }}</strong><p>Recognized technical keywords</p></section>
+<section class="card dashboard-kpi"><small>Improvement priorities</small><strong>{{ review.rec.tips|length }}</strong><p>{{ done|length }} of first {{ [review.rec.tips|length,4]|min }} marked complete</p></section>
+</div>
+{% else %}
+<div class="dashboard-journey">
+<a class="card" href="/"><span>{{ icon('file') }}</span><div><h3>Analyze resume</h3><p>Get an ATS estimate and review.</p></div>{{ icon('arrow') }}</a>
+<a class="card" href="/tools/builder?tab=correction"><span>{{ icon('check') }}</span><div><h3>Correct resume</h3><p>Keep your original document layout.</p></div>{{ icon('arrow') }}</a>
+<a class="card" href="/tools/matcher"><span>{{ icon('chart') }}</span><div><h3>Find matching roles</h3><p>Explore skills and opportunities.</p></div>{{ icon('arrow') }}</a>
+</div>
+{% endif %}
 <div class="overview">
 <section class="card spotlight">
 {% if review %}
 <div class="inline"><div class="ring" style="--score:{{ review.a.score }}%"><strong>{{ review.a.score }}<small>/100</small></strong></div>
-<div class="summary"><small>Latest resume</small><h2>{{ review.filename }}</h2><p>{{ review.a.label }} · {{ review.a.words }} words</p></div></div>
+<div class="summary"><small>Latest analysis</small><h2>{{ review.filename }}</h2><p>{{ review.a.label }} · {{ review.a.words }} words</p></div></div>
 <div class="metrics">{% for label,n in bars %}<div><div class="row">{{ label }} <strong>{{ n }}%</strong></div><div class="bar"><i style="width:{{ n }}%"></i></div></div>{% endfor %}</div>
 <div class="actions"><a class="button primary" href="/?report=1">View report {{ icon('arrow') }}</a>
 <a class="button outline" href="/tools/matcher?source=current">Find roles</a>

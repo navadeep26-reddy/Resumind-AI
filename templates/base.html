@@ -34,16 +34,16 @@
 <small>Workspace</small>
 {% for slug in ['dashboard','analyzer','builder','matcher'] %}
 {% set info = nav[slug] %}
-<a href="{{ '/' if slug=='analyzer' else '/tools/'+slug }}" {% if slug==active %}aria-current="page"{% endif %}><svg class="icon" viewBox="0 0 24 24"><path d="{{ info[1] }}"/></svg>{{ info[0] }}</a>
+<a href="{{ '/' if slug=='analyzer' else '/tools/'+slug }}" {% if slug==active and not (slug=='builder' and request.args.get('tab')=='correction') %}aria-current="page"{% endif %}><svg class="icon" viewBox="0 0 24 24"><path d="{{ info[1] }}"/></svg>{{ info[0] }}</a>
 {% if slug=='analyzer' %}
-<a href="/tools/builder?tab=correction" id="correction-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H5v20h14V7l-5-5v5h5M8 14l3 3 5-6"/></svg>Resume Correction</a>
+<a href="/tools/builder?tab=correction" id="correction-link" {% if active=='builder' and request.args.get('tab')=='correction' %}aria-current="page"{% endif %}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H5v20h14V7l-5-5v5h5M8 14l3 3 5-6"/></svg>Resume Correction</a>
 {% endif %}
 {% endfor %}
 </aside>
 <button id="shade" aria-label="Close navigation"></button>
 <header><nav class="wrap">
 <button id="menu" aria-label="Toggle navigation" aria-controls="sidebar"><svg class="icon" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
-<strong>{{ title|default("Resume Analyzer") }}</strong>
+<strong>{{ "Resume Correction" if active=="builder" and request.args.get("tab")=="correction" else title|default("Resume Analyzer") }}</strong>
 {% block nav %}{% endblock %}
 <button class="theme" id="theme" aria-label="Toggle dark mode">{{ icon('moon') }}{{ icon('sun') }}</button>
 {% if not config.RESUMIND_DEMO %}<details class="profile"><summary aria-label="Account menu">{{ user.name[0]|upper if user else 'G' }}</summary><div class="card">

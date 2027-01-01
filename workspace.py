@@ -47,14 +47,17 @@ def source(lock):
 
 
 def process(page,ctx,lock):
-    if page == 'matcher' and not field('jd'):
+    mode = field("mode", 20)
+    if page == 'matcher' and mode == "description" and not field("jd"):
+        raise ResumeError("Paste the job description to compare your resume.")
+    if page == 'matcher' and (mode == "roles" or not field('jd')):
         from analyzer.careers import rank
         if field('source') == 'upload' and not request.files.get('resume'):
             raise ResumeError("Choose a PDF or DOCX first.")
         text = source(lock)
-        roles = [r for r in rank(text) if r['matched']][:5]
+        roles = [r for r in rank(text) if r['matched']][:8]
         upload = request.files.get('resume')
-        ctx.update(role_matches=roles, source_name=upload.filename if upload else '',
+        ctx.update(role_matches=roles, source_name=upload.filename if upload else (current()['filename'] if field('source')=='current' and current() else ''),
                    resume_text=text if field('source') == 'paste' else '')
         return
     text = source(lock)
@@ -131,6 +134,21 @@ def install(app, lock):
             return "Provide document content up to 100,000 characters.",400
         return send_file(BytesIO(render(blocks,style,kind)),as_attachment=True,
                          download_name="Resumind."+kind)
+    @app.post("/workspace/builder-preview")
+    def builder_preview():
+        from flask import jsonify
+        from analyzer.visual_review import pdf_view
+        blocks = blocks_from_form(request.form)
+        style = field("style") or "ATS Classic"
+        if not blocks or style not in STYLES or sum(len(s) for _,s in blocks)>100000:
+            return {"error": "Enter resume content before generating a print preview."}, 400
+        try:
+            with lock:
+                pages = pdf_view(render(blocks, style, "pdf"))["pages"]
+            return jsonify(pages=pages)
+        except Exception:
+            return {"error": "Unable to render this preview. Shorten the document and retry."}, 400
+
     app.jinja_env.globals.update(nav=NAV)
 
     @app.route('/tools/<page>', methods=['GET','POST'])

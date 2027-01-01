@@ -17,6 +17,9 @@ STYLES = {
     "Minimal Developer": ("096A65", "Courier New", "Courier", False),
     "Corporate": ("153F71", "Times New Roman", "Times-Roman", True),
     "Graduate Fresher": ("9A411E", "Georgia", "Times-Roman", False),
+    "Executive Slate": ("334155", "Arial", "Helvetica", True),
+    "Research Academic": ("6D285B", "Georgia", "Times-Roman", True),
+    "Creative Clean": ("0F766E", "Arial", "Helvetica", False),
 }
 
 

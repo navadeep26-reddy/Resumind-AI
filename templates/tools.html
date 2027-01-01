@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ title }} · Resumind AI{% endblock %}
 {% block content %}
-{% if page!='dashboard' %}<div class="heading"><h1>{{ title }}</h1></div>{% endif %}
+{% if page!='dashboard' %}<div class="heading"><h1 id="tool-heading">{{ "Resume Correction" if page=="builder" and request.args.get("tab")=="correction" else title }}</h1></div>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if page=='dashboard' %}
 {% include 'dashboard.html' %}

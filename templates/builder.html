@@ -1,7 +1,7 @@
 <section class="studio-hero"><small>RESUMIND AI 5.0</small><h2>Resume Studio</h2><p>Choose a sample, build your resume and review improvements.</p></section>
 <div class="studio-tabs"><button type="button" data-studio="samples">Resume samples</button><button type="button" data-studio="editor">Resume editor</button><button type="button" data-studio="correction">Resume correction</button></div>
 <section id="studio-samples" class="studio-panel" hidden><h2>Professional resume samples</h2><p>Fictional examples. Replace all sample details with your own.</p><div id="studio-grid" class="studio-grid"></div></section>
-<section id="studio-correction" class="studio-panel card" hidden><h2>Resume correction</h2><p>Upload your original document for a visual review, or paste text for spelling and grammar checks.</p>
+<section id="studio-correction" class="studio-panel card" hidden><h2>Resume correction</h2><p>Review your analyzed resume in its original page layout, select corrections, and download a clean copy. You can also upload a document or paste text.</p>
 <label>Resume text<textarea id="studio-input" rows="7" maxlength="60000" placeholder="Paste your resume here or upload a file below"></textarea></label>
 <div class="actions">
 <input id="studio-file" type="file" accept=".pdf,.docx" hidden>
@@ -9,9 +9,9 @@
 <button type="button" id="studio-import" class="button outline">Import current resume</button>
 <button type="button" id="studio-check" class="button outline">Check resume</button>
 </div>
-<p>PDF or DOCX · Up to 10 MiB · Checks start after you choose a file.</p>
+<p>PDF or DOCX · Up to 10 MiB · Your latest analyzed upload is available here for up to 15 minutes.</p>
 <div id="studio-layout" role="status"></div>
-<p id="text-mode-note">Pasted text opens in the builder template. File uploads stay in document review.</p>
+<p id="text-mode-note">Pasted text opens in the builder template. Original files stay in document review. Word page rendering requires LibreOffice.</p>
 <div id="studio-results" aria-live="polite"></div><button type="button" id="studio-apply" class="button primary">Apply accepted corrections</button></section>
 <div id="studio-editor" class="studio-panel">
 <div class="actions handoff">
@@ -37,7 +37,7 @@
 {% if user %}<label><input type="checkbox" name="save"> Save analysis and report when analyzing</label>{% endif %}
 <div class="actions"><button class="button primary" formaction="/workspace/analyze">Analyze</button><button class="button outline" formaction="/workspace/draft" name="action" value="compare">Find roles</button></div>
 </form>
-<div class="preview"><div class="eyebrow">Live preview · A4</div><div class="paper" id="paper"></div></div></div>
+<div class="preview"><div class="row"><div class="eyebrow">Live preview · A4</div><button type="button" id="print-preview" class="button outline">Print preview</button></div><p id="print-status" role="status"></p><div class="paper" id="paper"></div><div id="print-pages" hidden></div></div></div>
 <script type="application/json" id="styles">{{ styles|tojson }}</script>
 <script type="application/json" id="initial">{{ (initial or {})|tojson }}</script>
 <script type="application/json" id="incoming">{{ ({'name':review.filename,'text':review.text} if review else {})|tojson }}</script>
