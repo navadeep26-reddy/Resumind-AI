@@ -4,10 +4,6 @@ title Resumind AI
 pushd "%~dp0" || goto :folder_error
 
 echo.
-echo ==========================================
-echo             Resumind AI
-echo ==========================================
-echo.
 set "VENV_PY=.venv\Scripts\python.exe"
 if exist "%VENV_PY%" goto :verify_python
 
