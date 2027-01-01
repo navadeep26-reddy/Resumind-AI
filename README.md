@@ -2,7 +2,7 @@
 
 <img src="static/images/logo.svg" alt="Resumind AI logo" width="82">
 
-# Resumind AI 5.1
+# Resumind AI 5.2
 
 **Resume analysis, ATS evaluation, document correction & career matching**
 
@@ -26,7 +26,7 @@ Resumind AI is a Python/Flask career preparation application for analyzing PDF a
 | --- | --- |
 | Workspace dashboard | Responsive score dashboard, ATS estimate, detected skills, improvement priorities, progress and role suggestions. |
 | Resume Analyzer | PDF/DOCX extraction, OCR for scanned pages, resume score, ATS estimate, evidence cards for actions and measured results, skill detection, original page preview and downloadable analysis report. |
-| Resume Correction | Original-document handoff without re-upload; spelling, grammar, wording, font-size, alignment and margin suggestions; categorized original-versus-suggested cards, individual Accept/Reject/Undo, Apply All, automatic live corrected preview and PDF/DOCX export. |
+| Resume Correction | Original-document handoff without re-upload; spelling, grammar, wording, font-size, alignment and margin suggestions; before-and-after comparisons, Fix My Resume, manual edits and undo, automatic live corrected preview and PDF/DOCX export. |
 | Resume Builder | Eight resume styles, sample resumes, draft editing, responsive live preview, exact rendered PDF print preview and PDF/DOCX export. |
 | Job Matcher | Two matching modes: rank up to eight relevant career roles from the resume alone or compare with a supplied job description; see matched/missing skills and practice projects. |
 
@@ -34,12 +34,15 @@ The current sidebar focuses on these workflows. Additional workspace routes impl
 
 ### Review and correction workflow
 
-1. Upload a PDF or DOCX and preview the original pages.
-2. Analyze the resume to see its score, ATS checks and suggested improvements.
-3. Open **Review corrections** to go directly to Resume Correction. The original uploaded PDF or Word document is loaded from your temporary session, with the real page layout and recommended edits.
-4. Review original and corrected wording with a reason for each change. Accept or reject individually, undo a decision, or use Apply All (rejected changes remain excluded). The corrected preview updates automatically. Manual layout/content checks are grouped separately. Custom wording edits are supported for accessible text; editable text is required for direct replacements.
-5. Use **Apply All**, then **Download PDF** to download a clean copy without re-uploading. DOCX originals also support corrected Word export. Review manual suggestions separately: PDF edits reuse original fonts and fit the original text spans or verified free space on the same line. Word corrections retain runs, tabs, line breaks and tables. Formatting changes can increase small Word font sizes and align minor left-indent outliers with matching body paragraphs; other layout checks explain what to adjust manually. Scanned text, graphic-only Word documents, vector outlines or incompatible fonts may require the editable source document; OCR suggestions remain manual rather than silently damaging the design. Word page rendering uses LibreOffice and may differ from Microsoft Word if fonts or pagination differ.
-6. The original document is retained only in memory for up to 15 minutes (subject to a shared 40 MiB cache, replacement or restart). Expired originals require re-upload; saved analyses contain text and the report, not the original uploaded file.
+1. **Upload Resume** in Resume Analysis and open Review corrections. You can also upload directly in Resume Correction.
+2. **Check & Fix Resume** with **Fix My Resume**. Compare Original and Corrected, edit individual lines or undo. Check personal details and any changes in wrapping.
+3. **Download** the corrected PDF or DOCX. Native Word files retain editable paragraphs, tables and runs. LibreOffice rendering may differ from Microsoft Word when fonts or pagination differ.
+
+PDF text edits require usable fonts and adequate space. For image-only pages, English OCR identifies words and flags confidence below 85% for manual review. Local replacements use an approximate font over the original image on clear white backgrounds. This is a visual correction and does not securely redact underlying image content. Rotated pages, mixed image and text layers, complex backgrounds or long replacements may require editing the original. PDF and corrected scan exports to Word contain page images. They preserve appearance at the cost of text editability and may be unsuitable for ATS parsing. Check all pages before sending.
+
+See the [changelog](CHANGELOG.md).
+
+The original document is retained only in memory for up to 15 minutes (subject to a shared 40 MiB cache, replacement or restart). Expired originals require re-upload; saved analyses contain text and the report, not the original uploaded file.
 
 ## Technical skills
 
@@ -48,7 +51,7 @@ The current sidebar focuses on these workflows. Additional workspace routes impl
 | Backend engineering | Python, Flask, HTTP routes, form handling, input validation, Jinja templating and session management |
 | Frontend development | HTML5, CSS3, vanilla JavaScript, responsive UI, client-side file previews and browser local storage |
 | Applied NLP and information retrieval | Regular expressions, keyword extraction, rule-based language checks, TF-IDF and cosine similarity (implemented in Python) |
-| Document processing | PDF parsing and editing, DOCX parsing and generation, page rendering, image processing, optical character recognition (OCR) and layout-aware correction |
+| Document processing | PDF parsing and editing, DOCX parsing and generation, page rendering, image processing, Tesseract word localization and confidence scoring and layout-aware correction |
 | Data and security | SQLite, local account management, password hashing, CSRF protection, session controls and upload-size validation |
 | Software quality | Python unittest, browser integration tests, regression tests and modular architecture |
 | DevOps and deployment | Git, GitHub, Docker, Gunicorn, Render Blueprint, virtual environments and Windows command scripting |
@@ -63,6 +66,8 @@ Direct dependencies below match the pinned versions in [requirements.txt](requir
 | Werkzeug | 3.1.9 | Password hashing and web utilities |
 | PyMuPDF | 2.3 | PDF text extraction, page rendering, OCR integration and layout-aware editing |
 | python-docx | 1.2.0 | DOCX extraction, formatting and document generation |
+| tesserocr | 2.13.0 | English OCR word boxes and confidence |
+| Playwright | 1.66.1 | Optional Chrome workflow tests |
 | Pillow | 13.0.0 | Image preprocessing for OCR |
 | ReportLab | 5.2.0 | PDF reports and generated documents |
 | websocket-client | 1.9.2 | Local Edge browser integration tests |
@@ -102,6 +107,8 @@ Flask application (app.py / workspace.py)
 1. Clone this repository or extract the entire ZIP to a folder (do not launch files inside the ZIP).
 2. Install 64-bit Python 3.12 or 3.11 if it is not already installed.
 3. Double-click **Start.cmd**.
+
+Run Setup.cmd to install dependencies and check English OCR and LibreOffice. The tesserocr wheel supplies the Windows OCR engine. If Writer is missing, run `winget install --id TheDocumentFoundation.LibreOffice -e` and reopen Start.cmd.
 
 The launcher creates `.venv`, checks and installs the pinned requirements, starts the app on the local computer and opens your default browser at http://127.0.0.1:5000. The first run needs internet to install dependencies. English OCR data is included. Keep the console open while using the app; press Ctrl+C to stop it. If port 5000 is already occupied, close the previous server first.
 

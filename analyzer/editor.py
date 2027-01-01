@@ -48,7 +48,7 @@ def review(text, *, seen=None):
                    "Spelling","Correct misspelled words.")
             change(re.sub(r"\b(?:"+"|".join(TECH)+r")\b",lambda m:TECH[m[0].lower()],after,flags=re.I),
                    "Professional wording","Use conventional spelling and capitalization for technical terms.")
-            fixed = re.sub(r"\b(\w+)(?: +\1\b)+",r"\1",after,flags=re.I)
+            fixed = re.sub(r"\b([A-Za-z]{2,})(?: +\1\b)+",r"\1",after,flags=re.I)
             change(fixed,"Grammar","Remove a repeated word.")
             fixed = after
             for pattern,replacement in [
@@ -64,6 +64,12 @@ def review(text, *, seen=None):
                 fixed = re.sub(pattern,replacement,fixed)
             change(fixed,"Grammar","Fix agreement, plural forms or articles.")
             change(re.sub(r" +([,;])",r"\1",after),"Formatting","Remove extra spaces before punctuation.")
+            change(re.sub(r"(?<=\w) {2,3}(?=[A-Za-z])", " ", after),
+                   "Formatting","Remove extra spaces between words.")
+            change(re.sub(r" +\.(?=\s|$)", ".", after),
+                   "Formatting","Remove spaces before a period.")
+            change(re.sub(r"\b([Ii]) am good at\b", r"\1 am skilled in", after),
+                   "Professional wording","Use professional language.")
             prefix = re.match(r"^[\s•*-]*",after).group()
             body = after[len(prefix):]
             rewritten = re.sub(r"^(?:I )?(?:worked on|helped with|assisted with|was involved in) ","Contributed to ",body,flags=re.I)

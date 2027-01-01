@@ -4,6 +4,7 @@ Werkzeug==3.1.9
 websocket-client==1.9.2
 PyMuPDF==2.3
 python-docx==1.2.0
+tesserocr==2.13.0
 Pillow==13.0.0
 reportlab==5.2.0
 # Provides the existing fallback MSVC runtime on this Windows installation.

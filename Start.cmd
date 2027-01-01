@@ -38,9 +38,11 @@ echo Checking dependencies. First run requires internet and may take a few minut
 "%VENV_PY%" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --quiet -r requirements.txt
 if errorlevel 1 goto :dependency_error
 
-echo Starting Resumind AI...
+if /i "%~1"=="--setup" goto :setup_done
+echo Starting Resumind AI 5.2...
 "%VENV_PY%" launch.py
 if errorlevel 1 goto :failed
+:setup_done
 popd
 exit /b 0
 

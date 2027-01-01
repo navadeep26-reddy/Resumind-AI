@@ -231,7 +231,8 @@ def correction_payload(data, kind, name):
         # never substitute an HTML reconstruction of the document.
         try:
             from collections import Counter
-            rendered = inspect(preview_pdf(data, kind), "pdf")
+            render_pdf = preview_pdf(data, kind)
+            rendered = inspect(render_pdf, "pdf")
             view["pages"] = rendered["pages"]
             by_text = {r["text"].strip(): r for r in rendered["rows"]}
             counts = Counter(r["text"].strip() for r in rendered["rows"])
@@ -248,9 +249,14 @@ def correction_payload(data, kind, name):
         notes.append("Possible columns or tables. Verify the reading order in the original document.")
     if meta["ocr"]:
         notes.append("Some text was recovered using OCR. Check names, numbers and spelling against the original.")
-        if len("".join(r["text"] for r in view["rows"]).strip()) < len(text.strip()) / 4:
-            notes.insert(0, "Most of this resume is stored as images or vector outlines, not editable text. Automatic text replacement would damage its design. Use the original editable source to apply OCR suggestions; the original preview and download are still available.")
-            view["image_based"] = True
+        if kind == "pdf" or not preview_error:
+            from analyzer.scans import scan_words, replacement_size
+            words = scan_words(data if kind == "pdf" else render_pdf)
+            check_rows(words)
+            for word in words:
+                word["fits"] = bool(replacement_size(word["suggested"], word["aspect"], 1))
+            view["image_based"] = bool(words)
+            view["rows"].extend(words)
     # Include report-level suggestions that could not be matched to visible rows.
     row_text = {r["text"].strip() for r in view["rows"]}
     # Wrapped DOCX paragraphs and PDF extraction order often differ. Do not
@@ -319,11 +325,19 @@ def correction():
                 text, _ = extract(data, kind)
                 if len(text) > 60000:
                     raise ResumeError("Choose a shorter resume (60,000 characters maximum).")
+                from analyzer.scans import page_docx, scan_words
+                scans = {k:edits.pop(k) for k in list(edits) if k.startswith("scan")}
                 result = export_review(data, kind, edits, resize, json.loads(request.form.get("indent","[]")))
+                if scans:
+                    if kind == "docx":
+                        result = preview_pdf(result, kind)
+                    result = scan_words(result, scans)
                 output_kind = request.form.get("format", kind)
-                if output_kind not in {kind, "pdf"}:
+                if output_kind not in {"docx", "pdf"}:
                     raise ResumeError("Invalid export format.")
-                if kind == "docx" and output_kind == "pdf":
+                if (kind == "pdf" or scans) and output_kind == "docx":
+                    result = page_docx(result)
+                elif kind == "docx" and not scans and output_kind == "pdf":
                     result = preview_pdf(result, "docx")
                 if request.form.get("preview") == "1":
                     if output_kind != "pdf":

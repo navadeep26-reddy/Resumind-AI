@@ -21,6 +21,13 @@ def main():
         print("OCR data is missing or damaged. Re-extract the complete project ZIP.")
         return 1
 
+    try:
+        from tesserocr import PyTessBaseAPI
+        with PyTessBaseAPI(path=str(DATA), lang="eng"):
+            print("English OCR ready.")
+    except (ImportError, RuntimeError, OSError):
+        print("OCR engine unavailable. Run Setup.cmd to install tesserocr.")
+        return 1
     from analyzer.word_preview import find_libreoffice, INSTALL_MESSAGE
     if find_libreoffice():
         print("LibreOffice detected: original DOCX previews enabled.", flush=True)

@@ -1,0 +1,26 @@
+name: Resume checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: choco install libreoffice-fresh -y --no-progress
+      - run: python -m pip install -r requirements.txt playwright==1.66.1
+      - run: python -m unittest discover -s tests -v
+      - name: Chrome workflow
+        shell: pwsh
+        run: |
+          $env:RESUMIND_BROWSER_PATH = (Get-Command chrome.exe -ErrorAction SilentlyContinue).Source
+          if (!$env:RESUMIND_BROWSER_PATH) { $env:RESUMIND_BROWSER_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe" }
+          $server = Start-Process python -ArgumentList 'launch.py','--no-browser' -WindowStyle Hidden -PassThru
+          try {
+            Invoke-WebRequest http://127.0.0.1:5000 -MaximumRetryCount 10 -RetryIntervalSec 2 | Out-Null
+            python -m tests.browser_upgrade
+          } finally { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
