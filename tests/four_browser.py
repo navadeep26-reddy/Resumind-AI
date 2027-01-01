@@ -105,9 +105,8 @@ class Browser:
         self.js("document.querySelector('[value=save]').click()")
         self.wait("location.search.includes('version=') && document.querySelector('#paper')?.textContent.includes('SQL')")
         self.js("document.querySelector('[value=compare]').click()")
-        self.wait("document.querySelector('#source')?.value==='working'")
+        self.wait("location.search.includes('source=working')")
         assert self.js("!document.querySelector('[name=jd]')")
-        self.js("document.querySelector('#matchform [type=submit]').click()")
         self.wait("document.querySelector('#match-output')?.innerText.includes('Python Developer')")
         self.go('/tools/dashboard')
         self.js("document.querySelector('#steps input[type=checkbox]').click()")
@@ -115,7 +114,7 @@ class Browser:
         self.go('/tools/dashboard')
         assert self.js("document.querySelector('#steps input[type=checkbox]').checked")
         self.js("document.querySelector('.role').click()")
-        self.wait("document.querySelector('[name=role]')?.value.length>0")
+        self.wait("document.querySelector('#match-output')?.innerText.includes('Suggested roles')")
         print('Workflow passed',flush=True)
 
     def close(self):

@@ -175,15 +175,15 @@ class Upgrade(unittest.TestCase):
         with pymupdf.open(stream=pdf.data,filetype="pdf") as doc:
             self.assertIn("Python programming",doc[0].get_text())
 
-    def test_match_modes_and_builder_print_preview(self):
-        r=self.c.post("/tools/matcher",data=dict(source="paste",mode="roles",text="Python Flask SQL Git Pytest"))
-        self.assertIn(b"Python Developer",r.data)
-        self.assertIn(b"Practice project",r.data)
-        r=self.c.post("/tools/matcher",data=dict(source="paste",mode="description",text="Python Flask SQL",jd="Required Python SQL. Preferred Docker.",role="Junior developer"))
-        self.assertIn(b"Keyword alignment",r.data)
-        self.assertIn(b"Matched required",r.data)
-        r=self.c.post("/tools/matcher",data=dict(source="paste",mode="description",text="Python"))
-        self.assertIn(b"Paste the job description",r.data)
+    def test_automatic_matcher_and_builder_print_preview(self):
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((45, 75), "Python Flask SQL Git Pytest")
+            data = doc.tobytes()
+        self.analyze(data, "developer.pdf")
+        result = self.c.get("/tools/matcher")
+        for label in (b"developer.pdf", b"Python Developer", b"100% match", b"Skills you have", b"Skills to learn"):
+            self.assertIn(label, result.data)
+        self.assertNotIn(b"Compare a job description", result.data)
         self.assertGreaterEqual(len(STYLES),8)
         for style in STYLES:
             form=dict(style=style,section=["Personal information","Skills"],content=["Example Candidate","Python Flask"],format="pdf")

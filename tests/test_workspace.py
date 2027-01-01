@@ -90,13 +90,12 @@ class Workspace(unittest.TestCase):
         self.assertIn(b'No saved results',self.a.get('/tools/progress').data)
         for text in ('Python','Python SQL Docker'):
             self.post(self.a,'/analyze',resume=(BytesIO(word(text)),'sample.docx'),save='1')
-        self.post(self.a,'/tools/matcher',company='Acme',role='Developer',jd='Python SQL',saved='1',save='1')
         self.post(self.a,'/interview/evaluate',answer='I built a service for 200 users',level='Intermediate',category='Technical',save='1')
         self.post(self.a,'/tools/tracker',action='add',status='Saved',company='Tech',job_title='QA')
         data=self.a.get('/tools/progress').data
-        for expected in [b'comparison',b'3 skills',b'Acme',b'Technical',b'Saved']:
+        for expected in [b'comparison',b'3 skills',b'Technical',b'Saved']:
             self.assertIn(expected,data)
-        self.assertEqual(len(self.a.get('/account/export').json['records']),4)
+        self.assertEqual(len(self.a.get('/account/export').json['records']),3)
         self.assertIn(b'Latest analysis',self.a.get('/tools/dashboard').data)
 
     def test_routes(self):
@@ -104,13 +103,13 @@ class Workspace(unittest.TestCase):
         self.register(self.a)
         with self.a.get('/favicon.ico') as favicon:
             self.assertEqual(favicon.status_code,200)
-        self.assertIn(b'Clear',self.a.get('/tools/matcher').data)
+        self.assertIn(b'Open Resume Analyzer',self.a.get('/tools/matcher').data)
         for page in [*NAV,'improve']:
             with self.subTest(page=page):
                 self.assertEqual(self.a.get('/tools/'+page,follow_redirects=True).status_code,200)
         self.assertEqual(self.a.get('/tools/unknown').status_code,404)
         self.assertEqual(self.b.get('/tools/tracker').status_code,302)
-        self.assertEqual(self.b.post('/tools/matcher',data={'resume':(BytesIO(b'bad'),'fake.docx')}).status_code,400)
+        self.assertEqual(self.b.get('/tools/matcher').status_code,200)
         self.assertEqual(self.b.post('/export').status_code,400)
         self.assertEqual(self.b.post('/interview/evaluate').status_code,400)
         self.assertIn(b'No saved entries',self.a.get('/tools/resumes').data)
@@ -122,7 +121,12 @@ class Workspace(unittest.TestCase):
                                     content=['Example','Sample application'],style=style,format=fmt))
                 self.assertEqual(r.status_code,200)
                 if fmt=='docx':
-                    self.assertEqual(Document(BytesIO(r.data)).paragraphs[-1].text,'Sample application')
+                    document = Document(BytesIO(r.data))
+                    if STYLES[style][4] == 'classic':
+                        self.assertEqual(document.paragraphs[-1].text, 'Sample application')
+                    else:
+                        self.assertIn('Sample application', document.element.xpath('.//w:txbxContent//w:t')[-1].text)
+                        self.assertFalse(document.inline_shapes)
                 else:
                     self.assertTrue(r.data.startswith(b'%PDF'))
 
@@ -138,7 +142,7 @@ class Workspace(unittest.TestCase):
         self.assertEqual(len(rank(text)),20)
         self.assertTrue(0<=result['score']<=100)
         self.assertEqual(review(text)[0]['after'],'Built the Python service for 20 users')
-        for key,phrase in [('matcher','JVBER'),('gaps','Week 2'),('careers','20. '),
+        for key,phrase in [('gaps','Week 2'),('careers','20. '),
                            ('improve','Accept'),('letter','Warm regards'),('interview','Technical')]:
             r=self.a.post('/tools/'+key,data=dict(**target,sign='Alex',tone='Warm',level='Advanced'))
             self.assertEqual(r.status_code,200)
@@ -227,15 +231,12 @@ class Workspace(unittest.TestCase):
 
     def test_resume_only_roles(self):
         url = "/tools/matcher"
-        page = self.a.get(url).data
-        self.assertIn(b'name="mode"', page)
-        self.assertIn(b'name="jd"', page)
-        self.assertIn(b'id="jd-fields" hidden', page)
-        result = self.post(self.a,url,source="paste",text="Python Flask SQL Git Pytest")
-        self.assertIn(b"1. Python Developer", result.data)
-        self.assertIn(b"100%", result.data)
-        result = self.post(self.a,url,source="paste",text="XYZ")
-        self.assertIn(b"No matching skills",result.data)
+        self.assertIn(b"Open Resume Analyzer", self.a.get(url).data)
+        self.post(self.a, "/analyze", resume=(BytesIO(word("Python Flask SQL Git Pytest")), "skills.docx"))
+        result = self.a.get(url)
+        self.assertIn(b"Python Developer", result.data)
+        self.assertIn(b"100% match", result.data)
+        self.assertNotIn(b"skills.docx", self.b.get(url).data)
 
     def test_workspace_links(self):
         import re
@@ -258,7 +259,7 @@ class Workspace(unittest.TestCase):
         from analyzer.resume_parser import pymupdf
         from review_state import current
         from tests.test_app import sample
-        import re, base64
+        import re
         self.assertNotIn(b'View report',self.a.get('/tools/dashboard').data)
         self.post(self.a,'/analyze',resume=(BytesIO(sample('vector')),'scan.pdf'))
         page=self.a.get('/tools/dashboard')
@@ -273,12 +274,12 @@ class Workspace(unittest.TestCase):
         self.assertEqual(draft.status_code,302)
         self.assertIn(b'Python SQL',self.a.get(draft.location).data)
         self.assertEqual(self.b.get(draft.location).status_code,404)
-        self.assertEqual(self.post(self.a,'/workspace/draft',action='compare',**edits).status_code,302)
-        result=self.post(self.a,'/tools/matcher',jd='Python SQL',source='working')
-        self.assertIn(b'2/2 skill keywords',result.data)
-        pdf=base64.b64decode(re.search(rb'base64,([^"]+)',result.data)[1])
-        with pymupdf.open(stream=pdf,filetype="pdf") as doc:
-            self.assertIn('Match score',doc[0].get_text())
+        compare = self.post(self.a, '/workspace/draft', action='compare', **edits)
+        self.assertEqual(compare.status_code, 302)
+        result = self.a.get(compare.location)
+        self.assertIn(b'Suggested roles', result.data)
+        self.assertIn(b'Revised', result.data)
+        self.assertIn(b'scan.pdf', self.a.get('/tools/matcher').data)
         self.assertIn(b'Revised',self.post(self.a,'/workspace/analyze',**edits).data)
         self.assertIn(b'pts',self.a.get('/tools/dashboard').data)
         self.assertNotIn(b'value="0" checked',self.a.get('/tools/dashboard').data)
