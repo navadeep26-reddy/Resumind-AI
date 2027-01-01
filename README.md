@@ -14,11 +14,17 @@ Analyze. Improve. Get Hired.
 ![Docker](https://img.shields.io/badge/Docker-Deployment-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-[Features](#features) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
+[Live demo](https://resumind-ai-production.up.railway.app/) · [Features](#features) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
 
 </div>
 
 Resumind AI is a Python/Flask career preparation application for analyzing PDF and DOCX resumes, assessing ATS readiness, recommending improvements, building resumes and comparing skills with job descriptions. Its scoring and text analysis are local, deterministic and explainable; no paid AI API, external LLM or GPU is required.
+
+## Live demo
+
+Try the [Resumind AI portfolio demo on Railway](https://resumind-ai-production.up.railway.app/). Upload a sample PDF or DOCX (up to 10 MB) to see the resume score, ATS feedback, and downloadable report. You can also try the Resume Builder and Job Matcher from the sidebar.
+
+Use sample resumes without personal information. Guest history and edits may disappear when the service restarts, so download any reports or documents you want to keep.
 
 ## Features
 
@@ -175,7 +181,7 @@ Open http://127.0.0.1:5000/tools/dashboard or select the sidebar icon. Guest use
 
 ## Deployment
 
-A Linux Docker deployment is configured using Gunicorn and the hosted entry point `wsgi.py`. The [Render Blueprint](render.yaml) defines a free portfolio demo service; demo mode is guest-only and does not promise durable history. Use synthetic resumes in public demos. No live deployment URL is assumed. The Dockerfile installs LibreOffice Writer and compatible fonts for hosted DOCX layout previews. Word fidelity depends on the available fonts. Verify container build, memory limits and the live service before public use. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration, health checks and hosting limitations.
+A Linux Docker deployment is configured using Gunicorn and the hosted entry point `wsgi.py`. The public demo runs on [Railway](https://resumind-ai-production.up.railway.app/). The repository also includes a [Render Blueprint](render.yaml) for an alternative deployment. Demo mode is guest-only and uses temporary guest history. Use sample resumes in public demos. The Dockerfile installs LibreOffice Writer and compatible fonts for hosted DOCX layout previews. Word fidelity depends on the available fonts. Verify container build, memory limits and the live service before public use. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration, health checks and hosting limitations.
 
 ## Tests
 
