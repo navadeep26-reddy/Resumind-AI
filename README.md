@@ -22,6 +22,8 @@ Resumind AI is a Flask app for resume analysis, ATS checks, document correction,
 
 ## Skills demonstrated
 
+[![Python](https://img.shields.io/static/v1?label=&message=Python&color=ddf4ff&style=flat)](https://github.com/topics/python) [![Flask](https://img.shields.io/static/v1?label=&message=Flask&color=ddf4ff&style=flat)](https://github.com/topics/flask) [![SQLite](https://img.shields.io/static/v1?label=&message=SQLite&color=ddf4ff&style=flat)](https://github.com/topics/sqlite) [![Docker](https://img.shields.io/static/v1?label=&message=Docker&color=ddf4ff&style=flat)](https://github.com/topics/docker) [![OCR](https://img.shields.io/static/v1?label=&message=OCR&color=ddf4ff&style=flat)](https://github.com/topics/ocr) [![Resume parser](https://img.shields.io/static/v1?label=&message=Resume%20parser&color=ddf4ff&style=flat)](https://github.com/topics/resume-parser) [![Job matching](https://img.shields.io/static/v1?label=&message=Job%20matching&color=ddf4ff&style=flat)](https://github.com/topics/job-matching)
+
 Python, Flask, SQLite, OCR, PDF and DOCX processing, rule-based scoring and Docker.
 
 ## Live demo
