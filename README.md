@@ -14,7 +14,7 @@ Compare a resume with a job description, review suggested edits and export a rev
 ![Docker](https://img.shields.io/badge/Docker-Deployment-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-[Live demo](https://resumind-ai-production.up.railway.app/) · [Screenshots](#screenshots) · [Features](#features) · [Workflow](#review-and-correction-workflow) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
+[Live demo](https://resumind-ai-production.up.railway.app/) · [Screenshots](#screenshots) · [Features](#features) · [Workflow](#review-and-correction-workflow) · [Technology stack](#technology-stack) · [Technical skills](#technical-skills) · [Packages](#packages-and-dependencies) · [Run locally](#start-on-windows) · [Deployment](#deployment) · [Tests](#tests)
 
 </div>
 
@@ -91,6 +91,27 @@ PDF text edits require usable fonts and adequate space. For image-only pages, En
 See the [changelog](CHANGELOG.md).
 
 The original document is retained only in memory for up to 15 minutes (subject to a shared 40 MiB cache, replacement or restart). Expired originals require re-upload; saved analyses contain text and the report, not the original uploaded file.
+
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | HTML5, CSS3, vanilla JavaScript, responsive web design |
+| Backend | Python 3.11 / 3.12, Flask, Werkzeug |
+| Template engine | Jinja2 |
+| Database | SQLite (Python sqlite3) |
+| AI and NLP | Rule-based text analysis, regular expressions, keyword extraction, TF-IDF, cosine similarity |
+| ATS and resume scoring | Custom deterministic scoring algorithms |
+| OCR and image processing | Tesseract, tesserocr, Pillow |
+| PDF processing | PyMuPDF, ReportLab |
+| Word processing and conversion | python-docx, LibreOffice Writer |
+| Testing | Python unittest, Playwright, browser integration and regression tests |
+| Development and version control | VS Code, Git, GitHub |
+| Deployment | Docker, Gunicorn, Railway; alternative Render configuration |
+
+The application uses a Flask-based full-stack architecture without requiring an external AI API.
+
+**Core stack:** Python · Flask · HTML5 · CSS3 · JavaScript · Jinja2 · SQLite · NLP · OCR · PyMuPDF · Git
 
 ## Technical skills
 
